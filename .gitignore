@@ -1,0 +1,5 @@
+build/
+output/
+.orca/
+node_modules/
+*.log
