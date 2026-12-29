@@ -137,7 +137,7 @@ export function TencentTokenPlanStatusSegment(): React.JSX.Element {
               ? `腾讯云 Token Plan 已用 ${fmt(result.monthUsed)} / ${fmt(result.monthTotal)}，${percent.toFixed(2)}%`
               : '腾讯云 Token Plan'
           }
-          className={`inline-flex h-[21px] shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-foreground/[0.035] px-1.5 text-xs transition-colors hover:bg-foreground/[0.07] ${busy ? 'opacity-90' : ''}`}
+          className={`inline-flex h-[21px] shrink-0 items-center gap-1.5 border-0 bg-transparent px-0.5 text-xs transition-colors hover:rounded hover:bg-foreground/[0.06] ${busy ? 'opacity-90' : ''}`}
         >
           <span className="inline-flex size-[15px] shrink-0 items-center justify-center">{TENCENT_CLOUD_LOGO}</span>
           <span className="bg-gradient-to-r from-[#006EFF] to-[#00A3FF] bg-clip-text text-[11px] font-semibold text-transparent">
@@ -164,12 +164,12 @@ export function TencentTokenPlanStatusSegment(): React.JSX.Element {
                 />
               </span>
               <span
-                className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
+                className={`text-[11px] font-semibold tabular-nums ${
                   tone === 'danger'
-                    ? 'bg-red-500/15 text-red-600'
+                    ? 'text-red-600'
                     : tone === 'warning'
-                      ? 'bg-amber-500/15 text-amber-700'
-                      : 'bg-blue-500/10 text-[#006EFF]'
+                      ? 'text-amber-600'
+                      : 'text-[#006EFF]'
                 }`}
               >
                 {percent.toFixed(2)}%

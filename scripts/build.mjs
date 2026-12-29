@@ -21,10 +21,10 @@ const scriptDir = dirname(fileURLToPath(import.meta.url))
 const workDir = resolve(scriptDir, '..')
 const buildDir = join(workDir, 'build')
 const outDir = join(workDir, 'output')
-const installerDir = join(workDir, 'core-installer')
+const installerDir = join(workDir, 'installer')
 const patchDir = join(workDir, 'patched')
-const sourcePatchDir = join(workDir, 'orca-src-patch')
-const VERSION = '1.0.1'
+const sourcePatchDir = join(workDir, 'src')
+const VERSION = '1.0.2'
 const SETUP_NAME = `Orca-TokenPlan-UI-Setup-${VERSION}.exe`
 const ZIP_NAME = `orca-tokenplan-ui-${VERSION}.zip`
 
@@ -87,8 +87,9 @@ mkdirSync(portableRoot, { recursive: true })
 copyFileSync(setupExe, join(portableRoot, SETUP_NAME))
 copyFileSync(join(installerDir, 'README.md'), join(portableRoot, 'README.md'))
 cpSync(patchDir, join(portableRoot, 'patched'), { recursive: true })
-cpSync(join(sourcePatchDir, 'src'), join(portableRoot, 'source'), { recursive: true })
-copyFileSync(join(sourcePatchDir, 'README.md'), join(portableRoot, 'source', 'README.md'))
+cpSync(sourcePatchDir, join(portableRoot, 'source'), { recursive: true })
+copyFileSync(join(workDir, 'docs-source-patch.md'), join(portableRoot, 'source', 'README.md'))
+copyFileSync(join(workDir, 'CHANGELOG.md'), join(portableRoot, 'CHANGELOG.md'))
 mkdirSync(join(portableRoot, 'scripts'), { recursive: true })
 copyFileSync(join(scriptDir, 'patch-orca-runtime.mjs'), join(portableRoot, 'scripts', 'patch-orca-runtime.mjs'))
 
