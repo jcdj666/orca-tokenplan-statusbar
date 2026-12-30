@@ -1,4 +1,4 @@
-# Orca 左下角腾讯云 Token Plan 用量（原生 UI 补丁）v1.1.4
+# Orca 左下角腾讯云 Token Plan 用量（原生 UI 补丁）v1.1.5
 
 直接在 **Orca 窗口左下角状态栏** 渲染原生图形组件（修改 Orca 源码/渲染产物，**不是插件，
 也不是文字进度条**）：
@@ -20,7 +20,7 @@
 
 ## 安装 / 更新 / 还原
 
-从 [Releases](../../releases) 下载最新的 `Orca-TokenPlan-UI-Setup-1.1.4.exe` 并双击运行：
+从 [Releases](../../releases) 下载最新的 `Orca-TokenPlan-UI-Setup-1.1.5.exe` 并双击运行：
 
 - **安装 / 更新**：自动定位 Orca 安装目录，备份原始文件，把状态栏 UI 组件与
   main/preload 桥接补丁写入 Orca 安装目录：
@@ -35,9 +35,9 @@
 - 安装程序会把自己复制为
   `%LOCALAPPDATA%\OrcaTokenPlanUsage\OrcaTokenPlanUsage-Manager.exe`，之后可随时更新或还原。
 - 静默命令行：
-  - `Orca-TokenPlan-UI-Setup-1.1.4.exe --silent-install`
-  - `Orca-TokenPlan-UI-Setup-1.1.4.exe --silent-restore`
-  - `Orca-TokenPlan-UI-Setup-1.1.4.exe --silent-install --orca "D:\Program Files\Orca"`
+  - `Orca-TokenPlan-UI-Setup-1.1.5.exe --silent-install`
+  - `Orca-TokenPlan-UI-Setup-1.1.5.exe --silent-restore`
+  - `Orca-TokenPlan-UI-Setup-1.1.5.exe --silent-install --orca "D:\Program Files\Orca"`
   - 日志：`%LOCALAPPDATA%\OrcaTokenPlanUsage\core-install.log`
 
 > 安装程序未做代码签名，Windows SmartScreen 如提示未知发布者，选择“更多信息 → 仍要运行”。
@@ -51,17 +51,19 @@
 
 打开 **设置 → AI 提供商账户 → 腾讯云**（位于最下方，参考 DeepSeek API 卡片），填写
 SecretId / SecretKey 并点击「保存」即可。凭据由 Orca 主进程保存到
-`%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json`：
-`{ "secretId": "...", "secretKey": "...", "region": "ap-guangzhou" }`，
+`%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json`（**加密存储**）：
+使用 Electron `safeStorage`（Windows 下为 DPAPI，按当前 Windows 用户加密）保存，
+文件内容为密文 `{ "version": 2, "encrypted": true, "algorithm": "electron-safeStorage", "data": "<base64>" }`；
+旧版明文凭据文件在首次读取时会自动迁移为密文。
 **不再读取 `~/.pi/agent/auth.json` 或 `~/.pi/agent/tokenplan.json`**。
 
 解析顺序：
 
-1. Orca 设置页保存的 `%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json`
+1. Orca 设置页保存的 `%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json`（safeStorage / DPAPI 加密）
 2. 环境变量 `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY` / `TENCENTCLOUD_SESSION_TOKEN` / `TENCENTCLOUD_REGION`（可选覆盖）
 
 凭据只保留在 Orca 主进程，渲染进程仅通过 `tokenplan:credentials:*` 与 `tokenplan:quota` IPC
-获取状态与额度数值，且不会回传 SecretKey。保存/清除凭据后左下角状态栏立即刷新。
+获取状态（SecretId 脱敏）与额度数值，且不会回传 SecretKey。保存/清除凭据后左下角状态栏立即刷新。
 
 ## 解耦与 Orca 更新
 

@@ -57,7 +57,8 @@
 ## 凭据解析顺序（已与 pi 解耦）
 
 1. Orca 设置页保存的 `%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json`
-   （由 `tokenplan:credentials:save` 写入，字段 `secretId` / `secretKey` / `region`）
+   （由 `tokenplan:credentials:save` 经 Electron `safeStorage` 加密后写入，Windows 下为 DPAPI；
+   明文 payload 字段为 `secretId` / `secretKey` / `region`；旧版明文文件首次读取时自动迁移为密文）
 2. 环境变量 `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`（及可选 SESSION_TOKEN / REGION）
 
 不再读取 `~/.pi/agent/auth.json` 或 `~/.pi/agent/tokenplan.json`。凭据只留在主进程，

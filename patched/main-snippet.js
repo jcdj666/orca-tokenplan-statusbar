@@ -47,18 +47,119 @@
     const credentialsFile = () =>
       path.join(localDir(), 'OrcaTokenPlanUsage', 'credentials.json')
 
+    // ---------------------------------------------------------------------
+    // 凭据加密存储（Electron safeStorage：Windows 下为 DPAPI，按当前 Windows 用户加密）
+    // 文件仍为 %LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json，但内容为密文：
+    //   { "version": 2, "encrypted": true, "algorithm": "electron-safeStorage", "data": "<base64>" }
+    // ---------------------------------------------------------------------
+    let credentialsReadError = null
+    let credentialsEncrypted = false
+
+    const safeStorageApi = () => {
+      try {
+        const electron = require('electron')
+        return electron && electron.safeStorage ? electron.safeStorage : null
+      } catch {
+        return null
+      }
+    }
+
+    const encryptionAvailable = () => {
+      const ss = safeStorageApi()
+      if (!ss) return false
+      try {
+        return typeof ss.isEncryptionAvailable === 'function'
+          ? ss.isEncryptionAvailable()
+          : typeof ss.encryptString === 'function'
+      } catch {
+        return false
+      }
+    }
+
+    const isEncryptedRecord = (record) =>
+      Boolean(record && record.encrypted === true && typeof record.data === 'string')
+
+    function encryptCredentialsRecord(payload) {
+      const ss = safeStorageApi()
+      if (!ss || typeof ss.encryptString !== 'function' || !encryptionAvailable()) {
+        throw new Error('系统加密不可用（Electron safeStorage），无法保存腾讯云凭据')
+      }
+      const cipher = ss.encryptString(JSON.stringify(payload))
+      return {
+        version: 2,
+        encrypted: true,
+        algorithm: 'electron-safeStorage',
+        data: Buffer.from(cipher).toString('base64')
+      }
+    }
+
+    function decryptCredentialsRecord(record) {
+      const ss = safeStorageApi()
+      if (!ss || typeof ss.decryptString !== 'function') {
+        throw new Error('系统加密不可用（Electron safeStorage）')
+      }
+      const plain = ss.decryptString(Buffer.from(record.data, 'base64'))
+      const parsed = JSON.parse(plain)
+      if (!parsed || typeof parsed !== 'object') throw new Error('凭据内容格式无效')
+      return parsed
+    }
+
+    function writeEncryptedCredentials(payload) {
+      const file = credentialsFile()
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      const record = encryptCredentialsRecord(payload)
+      fs.writeFileSync(file, JSON.stringify(record, null, 2), { mode: 0o600, encoding: 'utf8' })
+    }
+
+    /** 读取凭据文件：支持新版密文与旧版明文，旧版明文会在加密可用时自动迁移为密文。 */
+    function readStoredCredentials() {
+      const raw = readJson(credentialsFile())
+      if (!raw || typeof raw !== 'object') return { state: 'missing' }
+      if (isEncryptedRecord(raw)) {
+        try {
+          return { state: 'ok', data: decryptCredentialsRecord(raw), encrypted: true }
+        } catch (error) {
+          return {
+            state: 'error',
+            error: '已保存的腾讯云凭据无法解密（可能已更换 Windows 用户或系统密钥环），请在「设置 → AI 提供商账户 → 腾讯云」中重新填写。'
+          }
+        }
+      }
+      // 旧版明文文件（secretId/secretKey 直接暴露）：返回数据，并在可能时立即迁移为密文。
+      return { state: 'ok', data: raw, encrypted: false, legacy: true }
+    }
+
     /** Orca 设置页保存的凭据（唯一持久化来源，与 pi 配置文件完全解耦）。 */
     function resolveCredentials() {
-      const credentials = readJson(credentialsFile())
-      if (credentials && typeof credentials === 'object') {
+      credentialsReadError = null
+      credentialsEncrypted = false
+      const stored = readStoredCredentials()
+      if (stored.state === 'error') {
+        credentialsReadError = stored.error
+        return null
+      }
+      if (stored.state === 'ok') {
+        const credentials = stored.data || {}
         const secretId = clean(credentials.secretId)
         const secretKey = clean(credentials.secretKey)
         if (secretId && secretKey) {
+          const region = clean(credentials.region) || DEFAULT_REGION
+          const sessionToken = clean(credentials.sessionToken)
+          if (stored.legacy && encryptionAvailable()) {
+            try {
+              writeEncryptedCredentials({ secretId, secretKey, region, ...(sessionToken ? { sessionToken } : {}) })
+              credentialsEncrypted = true
+            } catch {
+              // 迁移失败不影响本次读取，下次再试
+            }
+          } else {
+            credentialsEncrypted = stored.encrypted === true
+          }
           return {
             secretId,
             secretKey,
-            sessionToken: clean(credentials.sessionToken),
-            region: clean(credentials.region) || DEFAULT_REGION,
+            sessionToken,
+            region,
             source: 'orca-settings'
           }
         }
@@ -84,12 +185,20 @@
 
     function getCredentialsStatus() {
       const cred = resolveCredentials()
-      if (!cred) return { configured: false, region: DEFAULT_REGION, source: null }
+      if (!cred) {
+        return {
+          configured: false,
+          region: DEFAULT_REGION,
+          source: null,
+          ...(credentialsReadError ? { error: credentialsReadError } : {})
+        }
+      }
       return {
         configured: true,
         secretIdMasked: maskSecretId(cred.secretId),
         region: cred.region,
-        source: cred.source
+        source: cred.source,
+        encrypted: credentialsEncrypted
       }
     }
 
@@ -98,13 +207,14 @@
       const secretId = clean(payload.secretId)
       const secretKey = clean(payload.secretKey)
       if (!secretId || !secretKey) throw new Error('请填写 SecretId 和 SecretKey')
-      const file = credentialsFile()
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, JSON.stringify({
+      const stored = {
         secretId,
         secretKey,
         region: clean(payload.region) || DEFAULT_REGION
-      }, null, 2), { mode: 0o600, encoding: 'utf8' })
+      }
+      const sessionToken = clean(payload.sessionToken)
+      if (sessionToken) stored.sessionToken = sessionToken
+      writeEncryptedCredentials(stored)
       return getCredentialsStatus()
     }
 
@@ -263,6 +373,7 @@
         return {
           status: 'unconfigured',
           message:
+            credentialsReadError ||
             '未找到腾讯云 SecretId / SecretKey。请在「设置 → AI 提供商账户 → 腾讯云」中填写并保存。'
         }
       }

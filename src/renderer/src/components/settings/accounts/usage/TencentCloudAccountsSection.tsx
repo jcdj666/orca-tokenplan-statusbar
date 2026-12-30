@@ -38,6 +38,8 @@ type CredentialsStatus = {
   secretIdMasked?: string
   region: string
   source: 'orca-settings' | 'environment' | null
+  encrypted?: boolean
+  error?: string
 }
 
 export function TencentCloudAccountsSection(): React.JSX.Element {
@@ -157,13 +159,13 @@ export function TencentCloudAccountsSection(): React.JSX.Element {
             {configured
               ? envOnly
                 ? '已从环境变量读取腾讯云凭据'
-                : `已关联腾讯云账号 ${status?.secretIdMasked ?? ''}`
+                : `已关联腾讯云账号 ${status?.secretIdMasked ?? ''}${status?.encrypted === false ? '' : '（系统加密）'}`
               : '尚未关联腾讯云账号'}
           </p>
           <p className="text-xs text-muted-foreground">
             在下方保存 SecretId / SecretKey，或在环境变量中设置 TENCENTCLOUD_SECRET_ID / TENCENTCLOUD_SECRET_KEY
           </p>
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          {error || status?.error ? <p className="text-xs text-destructive">{error || status?.error}</p> : null}
           {saved ? <p className="text-xs text-green-600">凭据已保存，状态栏用量将立即刷新。</p> : null}
         </div>
         <Button

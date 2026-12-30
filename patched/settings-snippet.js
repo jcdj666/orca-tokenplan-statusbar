@@ -225,8 +225,12 @@
       statusLine.textContent = status.configured
         ? status.source === 'environment'
           ? '已从环境变量读取腾讯云凭据'
-          : '已关联腾讯云账号 ' + (status.secretIdMasked || '')
+          : '已关联腾讯云账号 ' + (status.secretIdMasked || '') + (status.encrypted === false ? '' : '（系统加密）')
         : '尚未关联腾讯云账号'
+      if (status.error && !errorLine.textContent) {
+        errorLine.textContent = status.error
+        errorLine.style.color = 'var(--destructive, #dc2626)'
+      }
       clearButton.style.display = status.configured && status.source !== 'environment' ? '' : 'none'
       refreshButton.disabled = !status.configured
     }

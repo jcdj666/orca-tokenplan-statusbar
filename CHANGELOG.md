@@ -1,5 +1,11 @@
 # 更新日志
 
+## v1.1.5 (2026-12-30)
+
+- **凭据加密存储**：`%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json` 改用 Electron `safeStorage` 加密（Windows 下为 DPAPI，按当前 Windows 用户加密），文件中不再出现明文 SecretId / SecretKey。
+- **自动迁移**：已有明文 `credentials.json` 在首次读取时自动重写为密文格式；系统加密不可用时拒绝保存并提示，无法解密时在设置页提示重新填写。
+- 设置页「腾讯云」卡片显示「（系统加密）」，并展示解密失败提示。
+
 ## v1.1.4 (2026-12-30)
 
 - **修复悬停 Tooltip 不显示与悬停阴影异常**：状态栏 `overflow-clip` 会裁切内部绝对定位面板，改为在 `onMouseEnter` 时把 Tooltip 以 `position:fixed` 挂到 `document.body`，移出时移除；组件直接返回单个 button，并显式抑制全局 hover 阴影/边框/下划线。
