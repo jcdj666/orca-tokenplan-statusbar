@@ -12,7 +12,7 @@
 - 悬停 Tooltip：可用额度、周期进度、周期到期、Token 用量、更新时间
 - 点击立即刷新；每 30 秒自动刷新；窗口重新聚焦时刷新
 
-### v1.2.0 新增：每轮对话 Token / 耗时统计
+### 每轮对话 Token / 耗时统计
 
 - 每条助手回复操作栏（紧邻时间戳）显示 `4.84M Tokens · 131.0 Token/秒` 统计芯片。
 - 悬停 / 点击弹出 Cherry Studio 风格白色明细卡片：Token 使用（输入 / 文本输出 / 推理）、
@@ -44,7 +44,7 @@
   `SearchableSetting` + 凭据状态行 + 保存/清除按钮），在
   `accounts-pane-usage-sections.tsx` 的 `renderAccountsUsageSections` 末尾追加。
 
-## 新增源码改动文件（v1.2.0）
+## 新增源码改动文件
 
 - `src/main/turn-stats/turn-stats.ts`
   新增主进程模块：扫描 pi 会话 JSONL（按文件 mtime 缓存）、按 `messageId` 中的 `ts:<ms>` 找到助手消息、从最近一条 user 消息聚合整轮 usage / 时长，注册 `turnstats:get` IPC。

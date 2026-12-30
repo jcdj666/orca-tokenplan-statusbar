@@ -24,7 +24,7 @@ const outDir = join(workDir, 'output')
 const installerDir = join(workDir, 'installer')
 const patchDir = join(workDir, 'patched')
 const sourcePatchDir = join(workDir, 'src')
-const VERSION = '1.2.2'
+const VERSION = '1.0.0'
 const SETUP_NAME = `Orca-TokenPlan-UI-Setup-${VERSION}.exe`
 const ZIP_NAME = `orca-tokenplan-ui-${VERSION}.zip`
 
