@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { IpcMain } from 'electron'
@@ -8,8 +8,9 @@ import type { IpcMain } from 'electron'
  * Tencent Token Plan quota backend for Orca's main process.
  * Source-level counterpart of the snippet injected by the installer into out/main/index.js.
  *
- * Security: credentials stay in the main process. The renderer only asks for
- * normalized quota numbers through the `tokenplan:quota` IPC channel.
+ * Security: credentials are stored by Orca itself (%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json),
+ * completely decoupled from pi config files. They stay in the main process; the renderer
+ * only asks for normalized quota numbers and masked credential status over IPC.
  */
 
 const TC_HOST = 'tokenhub.tencentcloudapi.com'
@@ -76,7 +77,30 @@ const num = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0
 }
 
+const localDir = (): string =>
+  clean(process.env.LOCALAPPDATA) ?? join(homedir(), 'AppData', 'Local')
+
+const credentialsFile = (): string =>
+  join(localDir(), 'OrcaTokenPlanUsage', 'credentials.json')
+
+/** Orca 设置页保存的凭据（唯一持久化来源，与 pi 配置文件完全解耦）。 */
 function resolveCredentials(): CloudCredential | null {
+  const credentials = readJson(credentialsFile())
+  if (credentials) {
+    const secretId = clean(credentials.secretId)
+    const secretKey = clean(credentials.secretKey)
+    if (secretId && secretKey) {
+      return {
+        secretId,
+        secretKey,
+        sessionToken: clean(credentials.sessionToken),
+        region: clean(credentials.region) ?? DEFAULT_REGION,
+        source: 'orca-settings'
+      }
+    }
+  }
+
+  // 环境变量作为高级用户的可选覆盖，不读取 ~/.pi/agent 下的任何文件。
   const envId = clean(process.env[SECRET_ID])
   const envKey = clean(process.env[SECRET_KEY])
   if (envId && envKey) {
@@ -88,67 +112,53 @@ function resolveCredentials(): CloudCredential | null {
       source: 'environment'
     }
   }
-
-  const agentDir = clean(process.env.PI_CODING_AGENT_DIR) ?? join(homedir(), '.pi', 'agent')
-  const auth = readJson(join(agentDir, 'auth.json'))
-  if (auth) {
-    const candidates: Raw[] = []
-    if (auth['tencent-tokenplan'] && typeof auth['tencent-tokenplan'] === 'object') {
-      candidates.push(auth['tencent-tokenplan'] as Raw)
-    }
-    for (const [key, value] of Object.entries(auth)) {
-      if (key === 'tencent-tokenplan') continue
-      const entry = value as Raw
-      if (entry && typeof entry === 'object' && entry.env && entry.env[SECRET_ID]) {
-        candidates.push(entry)
-      }
-    }
-    for (const entry of candidates) {
-      const env = entry.env && typeof entry.env === 'object' ? (entry.env as Raw) : {}
-      const secretId = clean(env[SECRET_ID]) ?? clean(entry.secretId)
-      const secretKey = clean(env[SECRET_KEY]) ?? clean(entry.secretKey)
-      if (!secretId || !secretKey) continue
-      return {
-        secretId,
-        secretKey,
-        sessionToken: clean(env[SESSION_TOKEN]) ?? clean(entry.secretToken),
-        region: clean(env[REGION]) ?? DEFAULT_REGION,
-        source: 'pi-auth'
-      }
-    }
-  }
-
-  const planConfig = readJson(join(agentDir, 'tokenplan.json'))
-  if (planConfig) {
-    const secretId = clean(planConfig.secretId)
-    const secretKey = clean(planConfig.secretKey)
-    if (secretId && secretKey) {
-      return {
-        secretId,
-        secretKey,
-        sessionToken: clean(planConfig.secretToken),
-        region: clean(planConfig.region) ?? DEFAULT_REGION,
-        source: 'pi-config'
-      }
-    }
-  }
-
-  const localDir = clean(process.env.LOCALAPPDATA) ?? join(homedir(), 'AppData', 'Local')
-  const credentials = readJson(join(localDir, 'OrcaTokenPlanUsage', 'credentials.json'))
-  if (credentials) {
-    const secretId = clean(credentials.secretId)
-    const secretKey = clean(credentials.secretKey)
-    if (secretId && secretKey) {
-      return {
-        secretId,
-        secretKey,
-        sessionToken: clean(credentials.sessionToken),
-        region: clean(credentials.region) ?? DEFAULT_REGION,
-        source: 'credentials-file'
-      }
-    }
-  }
   return null
+}
+
+export type CredentialsStatus = {
+  configured: boolean
+  secretIdMasked?: string
+  region: string
+  source: string | null
+}
+
+const maskSecretId = (value: string): string =>
+  value.length <= 8 ? `${value.slice(0, 2)}***` : `${value.slice(0, 4)}***${value.slice(-4)}`
+
+function getCredentialsStatus(): CredentialsStatus {
+  const cred = resolveCredentials()
+  if (!cred) return { configured: false, region: DEFAULT_REGION, source: null }
+  return {
+    configured: true,
+    secretIdMasked: maskSecretId(cred.secretId),
+    region: cred.region,
+    source: cred.source
+  }
+}
+
+function saveCredentials(input: unknown): CredentialsStatus {
+  const payload = (input ?? {}) as Raw
+  const secretId = clean(payload.secretId)
+  const secretKey = clean(payload.secretKey)
+  if (!secretId || !secretKey) throw new Error('请填写 SecretId 和 SecretKey')
+  const file = credentialsFile()
+  mkdirSync(join(file, '..'), { recursive: true })
+  const stored = {
+    secretId,
+    secretKey,
+    region: clean(payload.region) ?? DEFAULT_REGION
+  }
+  writeFileSync(file, JSON.stringify(stored, null, 2), { mode: 0o600, encoding: 'utf8' })
+  return getCredentialsStatus()
+}
+
+function clearCredentials(): CredentialsStatus {
+  try {
+    unlinkSync(credentialsFile())
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'ENOENT') throw error
+  }
+  return getCredentialsStatus()
 }
 
 const sha256Hex = (data: string): string => createHash('sha256').update(data).digest('hex')
@@ -293,6 +303,25 @@ export function registerTokenPlanQuotaIpc(ipcMain: IpcMain): void {
   let cachedAt = 0
   let inFlight: Promise<QuotaResponse> | null = null
 
+  const invalidateCache = (): void => {
+    cache = null
+    cachedAt = 0
+  }
+
+  ipcMain.handle('tokenplan:credentials:get', () => getCredentialsStatus())
+
+  ipcMain.handle('tokenplan:credentials:save', (_event, payload: unknown) => {
+    const status = saveCredentials(payload)
+    invalidateCache()
+    return status
+  })
+
+  ipcMain.handle('tokenplan:credentials:clear', () => {
+    const status = clearCredentials()
+    invalidateCache()
+    return status
+  })
+
   ipcMain.handle('tokenplan:quota', async (_event, options?: { force?: boolean }) => {
     const force = Boolean(options?.force)
     const cred = resolveCredentials()
@@ -300,7 +329,7 @@ export function registerTokenPlanQuotaIpc(ipcMain: IpcMain): void {
       return {
         status: 'unconfigured',
         message:
-          '未找到腾讯云 SecretId / SecretKey。可配置 ~/.pi/agent/auth.json（tencent-tokenplan 的 env），或 %LOCALAPPDATA%\\OrcaTokenPlanUsage\\credentials.json。'
+          '未找到腾讯云 SecretId / SecretKey。请在「设置 → AI 提供商账户 → 腾讯云」中填写并保存。'
       } satisfies QuotaResponse
     }
     const now = Date.now()

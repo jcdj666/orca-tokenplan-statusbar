@@ -17,6 +17,8 @@ namespace OrcaTokenPlanStatusBarSetup
         private const string AppTitle = "Orca Token Plan 状态栏补丁安装程序";
         private const string MainMarker = "ORCA_TOKENPLAN_PATCH";
         private const string WidgetMarker = "ORCA_TOKENPLAN_WIDGET_V1";
+        private const string SettingsMarker = "ORCA_TOKENPLAN_PATCH v2";
+        private const string SettingsBackupPrefix = "settings-";
 
         private TextBox logBox;
         private Label statusLabel;
@@ -362,6 +364,45 @@ namespace OrcaTokenPlanStatusBarSetup
             return Regex.IsMatch(headerStr, "\"preload\":\\{\"files\":\\{\"index\\.js\":\\{\"size\":\\d+,\"unpacked\":true");
         }
 
+        private string FindSettingsFile(string assetsDir, out string settingsName, out string settingsText)
+        {
+            settingsName = null;
+            settingsText = null;
+            foreach (string file in Directory.GetFiles(assetsDir, "*.js"))
+            {
+                string text = File.ReadAllText(file, Encoding.UTF8);
+                if (text.IndexOf("DeepSeek API", StringComparison.Ordinal) >= 0 &&
+                    text.IndexOf("Paste your DeepSeek API key", StringComparison.Ordinal) >= 0)
+                {
+                    settingsName = Path.GetFileName(file);
+                    settingsText = text;
+                    return file;
+                }
+            }
+            throw new Exception("未找到 Orca 设置页（AI 提供商账户）渲染文件，当前 Orca 版本可能已改变打包结构。");
+        }
+
+        private void ReplaceAsarEntrySize(ref string headerStr, string fileName, int patchedSize)
+        {
+            string escapedName = Regex.Escape(fileName);
+            Match unpacked = Regex.Match(headerStr,
+                "\"" + escapedName + "\":\\{\"size\":(\\d+),\"unpacked\":true");
+            if (unpacked.Success)
+            {
+                string oldPrefix = unpacked.Value;
+                string newPrefix = "\"" + fileName + "\":{\"size\":" + patchedSize + ",\"unpacked\":true";
+                headerStr = headerStr.Replace(oldPrefix, newPrefix);
+                return;
+            }
+            Match packed = Regex.Match(headerStr,
+                "\"" + escapedName + "\":\\{\"size\":(\\d+),\"offset\":\"(\\d+)\"");
+            if (!packed.Success)
+                throw new Exception("app.asar 头部未找到文件条目: " + fileName);
+            string oldPacked = packed.Value;
+            string newPacked = "\"" + fileName + "\":{\"size\":" + patchedSize + ",\"unpacked\":true";
+            headerStr = headerStr.Replace(oldPacked, newPacked);
+        }
+
         private void DoInstall()
         {
             lastSuccess = false;
@@ -444,17 +485,25 @@ namespace OrcaTokenPlanStatusBarSetup
             string mainSnippet = ReadResource("main-snippet.js");
             string preloadSnippet = ReadResource("preload-snippet.js");
             string widgetSnippet = ReadResource("renderer-snippet.js");
+            string settingsSnippet = ReadResource("settings-snippet.js");
 
             string mainAnchor = "module.exports = require('./main-runtime.js')";
-            string preloadAnchor = "if(process.contextIsolated)try{e.contextBridge.exposeInMainWorld(`api`,g2)}";
-            if (CountOccurrences(originalMain, mainAnchor) != 1 || CountOccurrences(originalPreload, preloadAnchor) != 1)
+            string preloadAnchor = "if(process.contextIsolated)try{e.contextBridge.exposeInMainWorld(`api`,";
+            Match apiObjMatch = Regex.Match(originalPreload,
+                "exposeInMainWorld\\(`api\\`,([A-Za-z0-9_$]+)");
+            if (CountOccurrences(originalMain, mainAnchor) != 1 ||
+                CountOccurrences(originalPreload, preloadAnchor) != 1 || !apiObjMatch.Success)
             {
                 Log("Orca 的 main/preload 入口锚点已变化，需要更新补丁。");
                 SetStatus("补丁不适用当前 Orca 版本。");
                 return;
             }
+            string apiObj = apiObjMatch.Groups[1].Value;
             string patchedMain = originalMain.Replace(mainAnchor, mainSnippet + "\n" + mainAnchor);
-            string patchedPreload = originalPreload.Replace(preloadAnchor, preloadSnippet + "\n" + preloadAnchor);
+            string patchedPreload = originalPreload.Replace(
+                preloadAnchor,
+                preloadSnippet.Replace("__API_OBJ__", apiObj) + "\n" + preloadAnchor);
+            Log("已适配 preload API 对象变量名: " + apiObj);
             UTF8Encoding utf8NoBom = new UTF8Encoding(false);
             Directory.CreateDirectory(Path.GetDirectoryName(unpackedMain));
             Directory.CreateDirectory(Path.GetDirectoryName(unpackedPreload));
@@ -485,20 +534,59 @@ namespace OrcaTokenPlanStatusBarSetup
                 Log("已备份原始状态栏文件: " + backupStatus);
             }
 
-            string childrenAnchor = "children:[S,C,M,N,P,F]";
+            string[] childrenCandidates = new string[] {
+                "children:[S,C,M,N,P,F]",   // Orca 1.4.326
+                "children:[x,C,M,P,F,I]"    // Orca 1.4.327
+            };
+            string childrenAnchor = null;
+            foreach (string candidate in childrenCandidates)
+            {
+                if (CountOccurrences(statusText, candidate) == 1)
+                {
+                    childrenAnchor = candidate;
+                    break;
+                }
+            }
             int exportIndex = statusText.LastIndexOf("export{ah as StatusBar", StringComparison.Ordinal);
-            if (CountOccurrences(statusText, childrenAnchor) != 1 || exportIndex < 0)
+            if (childrenAnchor == null || exportIndex < 0)
             {
                 Log("状态栏渲染文件锚点已变化，需要更新补丁。");
                 SetStatus("补丁不适用当前 Orca 版本。");
                 return;
             }
             string patchedStatus = statusText.Substring(0, exportIndex) + "\n" + widgetSnippet + "\n" + statusText.Substring(exportIndex);
-            patchedStatus = patchedStatus.Replace(childrenAnchor, "children:[$.jsx(TpQuotaWidget,{}),S,C,M,N,P,F]");
+            string childrenReplacement = childrenAnchor.Replace("children:[", "children:[$.jsx(TpQuotaWidget,{}),");
+            patchedStatus = patchedStatus.Replace(childrenAnchor, childrenReplacement);
+            Log("已适配状态栏锚点: " + childrenAnchor);
             int patchedStatusSize = utf8NoBom.GetByteCount(patchedStatus);
             File.WriteAllText(statusFile, patchedStatus, utf8NoBom);
 
-            // Rewrite app.asar header: mark main/preload unpacked and update StatusBar entry size.
+            SetStatus("正在添加设置页「腾讯云」凭据子项...");
+            string settingsName;
+            string settingsText;
+            string settingsFile = FindSettingsFile(assetsDir, out settingsName, out settingsText);
+            string backupSettings = Path.Combine(backupDir, SettingsBackupPrefix + settingsName);
+            if (settingsText.IndexOf(SettingsMarker, StringComparison.Ordinal) >= 0)
+            {
+                if (!File.Exists(backupSettings))
+                {
+                    Log("设置页文件已被修改但缺少原始备份: " + backupSettings);
+                    SetStatus("缺少备份，安装中止。");
+                    return;
+                }
+                settingsText = File.ReadAllText(backupSettings, Encoding.UTF8);
+                Log("检测到设置页旧补丁，已从备份恢复原始文件后重新应用。");
+            }
+            else
+            {
+                File.Copy(settingsFile, backupSettings, true);
+                Log("已备份原始设置页文件: " + settingsName);
+            }
+            string patchedSettings = settingsText.TrimEnd() + "\n" + settingsSnippet + "\n";
+            int patchedSettingsSize = utf8NoBom.GetByteCount(patchedSettings);
+            File.WriteAllText(settingsFile, patchedSettings, utf8NoBom);
+
+            // Rewrite app.asar header: mark main/preload unpacked and update StatusBar/Settings entry sizes.
             string mainOld = "\"size\":" + mainSize + ",\"offset\":\"" + mainOffset + "\"";
             string preloadOld = "\"size\":" + preloadSize + ",\"offset\":\"" + preloadOffset + "\"";
             if (CountOccurrences(headerStr, mainOld) != 1 || CountOccurrences(headerStr, preloadOld) != 1)
@@ -510,28 +598,16 @@ namespace OrcaTokenPlanStatusBarSetup
             string newHeaderStr = headerStr.Replace(mainOld, "\"size\":" + patchedMainSize + ",\"unpacked\":true");
             newHeaderStr = newHeaderStr.Replace(preloadOld, "\"size\":" + patchedPreloadSize + ",\"unpacked\":true");
 
-            string escapedName = Regex.Escape(statusName);
-            Match statusUnpacked = Regex.Match(newHeaderStr,
-                "\"" + escapedName + "\":\\{\"size\":(\\d+),\"unpacked\":true");
-            if (statusUnpacked.Success)
+            try
             {
-                string oldPrefix = statusUnpacked.Value;
-                string newPrefix = "\"" + statusName + "\":{\"size\":" + patchedStatusSize + ",\"unpacked\":true";
-                newHeaderStr = newHeaderStr.Replace(oldPrefix, newPrefix);
+                ReplaceAsarEntrySize(ref newHeaderStr, statusName, patchedStatusSize);
+                ReplaceAsarEntrySize(ref newHeaderStr, settingsName, patchedSettingsSize);
             }
-            else
+            catch (Exception ex)
             {
-                Match statusPacked = Regex.Match(newHeaderStr,
-                    "\"" + escapedName + "\":\\{\"size\":(\\d+),\"offset\":\"(\\d+)\"");
-                if (!statusPacked.Success)
-                {
-                    Log("app.asar 头部未找到状态栏文件条目: " + statusName);
-                    SetStatus("补丁不适用当前 Orca 版本。");
-                    return;
-                }
-                string oldPrefix = statusPacked.Value;
-                string newPrefix = "\"" + statusName + "\":{\"size\":" + patchedStatusSize + ",\"unpacked\":true";
-                newHeaderStr = newHeaderStr.Replace(oldPrefix, newPrefix);
+                Log(ex.Message);
+                SetStatus("补丁不适用当前 Orca 版本。");
+                return;
             }
 
             byte[] newHeaderBytes = utf8NoBom.GetBytes(newHeaderStr);
@@ -570,6 +646,7 @@ namespace OrcaTokenPlanStatusBarSetup
             }
             Log("安装完成：左下角将显示 腾讯云 Logo + 已用/总量 + 渐变进度条 + 百分比。");
             Log("悬停可查看可用额度、周期、到期时间与 Token 用量；点击可立即刷新，每 30 秒自动刷新。");
+            Log("凭据已与 pi 解耦：请在「设置 → AI 提供商账户 → 腾讯云」中填写 SecretId / SecretKey 并保存。");
             lastSuccess = true;
             SetStatus("安装完成：请重启 Orca 生效。");
         }
@@ -646,6 +723,16 @@ namespace OrcaTokenPlanStatusBarSetup
                         {
                             File.Copy(backupStatus, target, true);
                             Log("已还原状态栏文件: " + Path.GetFileName(backupStatus));
+                        }
+                    }
+                    foreach (string backupSettings in Directory.GetFiles(backupDir, SettingsBackupPrefix + "*.js"))
+                    {
+                        string originalName = Path.GetFileName(backupSettings).Substring(SettingsBackupPrefix.Length);
+                        string target = Path.Combine(assetsDir, originalName);
+                        if (File.Exists(target) && File.ReadAllText(target, Encoding.UTF8).IndexOf(SettingsMarker, StringComparison.Ordinal) >= 0)
+                        {
+                            File.Copy(backupSettings, target, true);
+                            Log("已还原设置页文件: " + originalName);
                         }
                     }
                 }

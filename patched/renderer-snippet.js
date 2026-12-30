@@ -11,9 +11,13 @@ var TPQ_LOGO_SVG =
   var style = document.createElement('style');
   style.id = 'tpq-quota-style';
   style.textContent =
-    '.tpq-root{display:inline-flex;align-items:center;gap:6px;height:21px;padding:0 4px 0 2px;border:0;background:transparent;' +
+    '.tpq-host{position:relative;display:inline-flex;align-items:center;flex-shrink:0;height:24px;}' +
+    '.tpq-tip-panel{display:none;position:absolute;bottom:calc(100% + 8px);left:0;z-index:9999;pointer-events:none;}' +
+    '.tpq-host:hover .tpq-tip-panel{display:flex;}' +
+    '.tpq-root{display:inline-flex!important;align-items:center!important;gap:6px!important;height:21px!important;' +
+    'padding:0 4px 0 2px!important;border:0!important;background:transparent!important;box-shadow:none!important;' +
     'color:var(--foreground);cursor:pointer;font-family:inherit;flex-shrink:0;user-select:none;' +
-    'transition:background .16s,transform .12s;outline:none;}' +
+    'transition:background .16s,transform .12s;outline:none;min-height:0!important;}' +
     '.tpq-root:hover{background:color-mix(in oklab,var(--foreground) 6%,transparent);border-radius:4px;}' +
     '.tpq-root:active{transform:translateY(.5px);}' +
     '.tpq-root:focus-visible{box-shadow:0 0 0 1px var(--ring,var(--foreground));border-radius:4px;}' +
@@ -226,12 +230,13 @@ function TpQuotaWidget() {
         $.jsx('span', { children: '腾讯云 Token Plan' }, 'title')
       ] }, 'title'),
       $.jsx('div', { className: state && state.status === 'error' ? 'tpq-tip-error' : '', children: msg }, 'msg'),
-      $.jsx('div', { className: 'tpq-tip-note', children: '点击重试 · 凭据可配置在 ~/.pi/agent/auth.json 或 %LOCALAPPDATA%\\OrcaTokenPlanUsage\\credentials.json' }, 'note')
+      $.jsx('div', { className: 'tpq-tip-note', children: '点击重试 · 凭据可在「设置 → AI 提供商账户 → 腾讯云」中填写' }, 'note')
     ] });
   }
 
-  return $.jsxs(ce, { children: [
-    $.jsx(oe, { asChild: true, children: button }, 'trigger'),
-    $.jsx(se, { side: 'top', sideOffset: 8, className: 'tpq-tooltip-content', children: tip }, 'content')
+  // 不依赖 Orca 打包后的 Tooltip 压缩变量名（不同版本会重排），用原生 hover 面板渲染 Tooltip。
+  return $.jsxs('span', { className: 'tpq-host', children: [
+    button,
+    $.jsx('div', { className: 'tpq-tooltip-content tpq-tip-panel', children: tip }, 'tip')
   ] });
 }

@@ -24,7 +24,7 @@ const outDir = join(workDir, 'output')
 const installerDir = join(workDir, 'installer')
 const patchDir = join(workDir, 'patched')
 const sourcePatchDir = join(workDir, 'src')
-const VERSION = '1.0.2'
+const VERSION = '1.1.3'
 const SETUP_NAME = `Orca-TokenPlan-UI-Setup-${VERSION}.exe`
 const ZIP_NAME = `orca-tokenplan-ui-${VERSION}.zip`
 
@@ -65,6 +65,7 @@ run(csc, [
   `-resource:${join(patchDir, 'main-snippet.js')},main-snippet.js`,
   `-resource:${join(patchDir, 'preload-snippet.js')},preload-snippet.js`,
   `-resource:${join(patchDir, 'renderer-snippet.js')},renderer-snippet.js`,
+  `-resource:${join(patchDir, 'settings-snippet.js')},settings-snippet.js`,
   '-r:System.Windows.Forms.dll',
   '-r:System.Drawing.dll',
   join(installerDir, 'Installer.cs')
@@ -72,7 +73,7 @@ run(csc, [
 console.log(`Built installer: ${setupExe}`)
 
 // 2. Validate snippet syntax before shipping.
-for (const snippet of ['main-snippet.js', 'preload-snippet.js', 'renderer-snippet.js']) {
+for (const snippet of ['main-snippet.js', 'preload-snippet.js', 'renderer-snippet.js', 'settings-snippet.js']) {
   const file = join(patchDir, snippet)
   const temp = join(buildDir, `${snippet}.mjs`)
   copyFileSync(file, temp)

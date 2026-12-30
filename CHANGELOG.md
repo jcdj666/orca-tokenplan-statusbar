@@ -1,5 +1,25 @@
 # 更新日志
 
+## v1.1.3 (2026-12-30)
+
+- **彻底修复状态栏白框与错位**：Orca 1.4.327 的 `StatusBar-*.js` 中 `ce`/`oe`/`se` 指向 DropdownMenu 而非 Tooltip，导致按钮被包进带白底边框的菜单触发器。改为自带 `.tpq-host` + 原生 hover Tooltip 面板，不再依赖 Orca 打包后的压缩变量名。
+
+## v1.1.2 (2026-12-30)
+
+- **修复状态栏白框/错位**：`.tpq-root` 关键样式加 `!important`，避免被 Orca 1.4.327 全局按钮样式覆盖出白底边框；同步更新未配置提示文案。
+- **修复腾讯云设置卡片误注入聊天页**：`settings-snippet.js` 改为仅在「设置 → AI 提供商账户」页面注入，且精确插在 DeepSeek API 卡片之后，不再用聊天文本里也会出现的共同祖先定位。
+
+## v1.1.1 (2026-12-30)
+
+- **适配 Orca 1.4.327**：preload 暴露的 `window.api` 对象变量名由 `g2` 变为 `a3`，安装器现按正则动态提取该变量名替换 `__API_OBJ__`；状态栏 `children` 锚点由 `[S,C,M,N,P,F]` 变为 `[x,C,M,P,F,I]`，同时兼容 1.4.326 与 1.4.327。
+
+## v1.1.0 (2026-12-30)
+
+- **凭据与 pi 解耦**：不再读取 `~/.pi/agent/auth.json` 或 `~/.pi/agent/tokenplan.json`；改由 Orca 自身保存凭据到 `%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json`，环境变量作为可选覆盖。
+- **「设置 → AI 提供商账户 → 腾讯云」子项**：参考 Orca 源码最下方的 DeepSeek API 卡片，在设置页新增腾讯云卡片，可填写并保存 SecretId / SecretKey（及可选地域），支持刷新用量与清除凭据；保存后左下角状态栏立即刷新。
+- 主进程新增 `tokenplan:credentials:get` / `save` / `clear` IPC，preload 暴露 `window.api.tokenplanCredentials`；SecretKey 不回传渲染进程。
+- 安装器同步备份/还原设置页 bundle，并更新 `app.asar` 头部对应条目。
+
 ## v1.0.2 (2026-12-30)
 
 - **去掉外圈边框**：移除状态栏组件外层的圆角胶囊边框与背景，改为与 Orca 状态栏融为一体的无边框布局；百分比也去掉胶囊底色，仅保留彩色数字，整体更简洁。

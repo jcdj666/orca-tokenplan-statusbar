@@ -42,7 +42,28 @@
       return Number(value.toFixed(2)).toString()
     }
 
+    const localDir = () =>
+      clean(process.env.LOCALAPPDATA) || path.join(os.homedir(), 'AppData', 'Local')
+    const credentialsFile = () =>
+      path.join(localDir(), 'OrcaTokenPlanUsage', 'credentials.json')
+
+    /** Orca 设置页保存的凭据（唯一持久化来源，与 pi 配置文件完全解耦）。 */
     function resolveCredentials() {
+      const credentials = readJson(credentialsFile())
+      if (credentials && typeof credentials === 'object') {
+        const secretId = clean(credentials.secretId)
+        const secretKey = clean(credentials.secretKey)
+        if (secretId && secretKey) {
+          return {
+            secretId,
+            secretKey,
+            sessionToken: clean(credentials.sessionToken),
+            region: clean(credentials.region) || DEFAULT_REGION,
+            source: 'orca-settings'
+          }
+        }
+      }
+      // 环境变量作为高级用户的可选覆盖，不读取 ~/.pi/agent 下的任何文件。
       const envId = clean(process.env[SECRET_ID])
       const envKey = clean(process.env[SECRET_KEY])
       if (envId && envKey) {
@@ -54,68 +75,46 @@
           source: 'environment'
         }
       }
-
-      const home = os.homedir()
-      const agentDir = clean(process.env.PI_CODING_AGENT_DIR) || path.join(home, '.pi', 'agent')
-
-      const auth = readJson(path.join(agentDir, 'auth.json'))
-      if (auth && typeof auth === 'object') {
-        const entries = []
-        if (auth['tencent-tokenplan'] && typeof auth['tencent-tokenplan'] === 'object') {
-          entries.push(auth['tencent-tokenplan'])
-        }
-        for (const key of Object.keys(auth)) {
-          if (key === 'tencent-tokenplan') continue
-          const entry = auth[key]
-          if (entry && typeof entry === 'object' && entry.env && entry.env[SECRET_ID]) entries.push(entry)
-        }
-        for (const entry of entries) {
-          const env = entry.env && typeof entry.env === 'object' ? entry.env : {}
-          const secretId = clean(env[SECRET_ID]) || clean(entry.secretId)
-          const secretKey = clean(env[SECRET_KEY]) || clean(entry.secretKey)
-          if (secretId && secretKey) {
-            return {
-              secretId,
-              secretKey,
-              sessionToken: clean(env[SESSION_TOKEN]) || clean(entry.secretToken),
-              region: clean(env[REGION]) || DEFAULT_REGION,
-              source: 'pi-auth'
-            }
-          }
-        }
-      }
-
-      const planConfig = readJson(path.join(agentDir, 'tokenplan.json'))
-      if (planConfig && typeof planConfig === 'object') {
-        const secretId = clean(planConfig.secretId)
-        const secretKey = clean(planConfig.secretKey)
-        if (secretId && secretKey) {
-          return {
-            secretId,
-            secretKey,
-            sessionToken: clean(planConfig.secretToken),
-            region: clean(planConfig.region) || DEFAULT_REGION,
-            source: 'pi-config'
-          }
-        }
-      }
-
-      const localDir = clean(process.env.LOCALAPPDATA) || path.join(home, 'AppData', 'Local')
-      const credentials = readJson(path.join(localDir, 'OrcaTokenPlanUsage', 'credentials.json'))
-      if (credentials && typeof credentials === 'object') {
-        const secretId = clean(credentials.secretId)
-        const secretKey = clean(credentials.secretKey)
-        if (secretId && secretKey) {
-          return {
-            secretId,
-            secretKey,
-            sessionToken: clean(credentials.sessionToken),
-            region: clean(credentials.region) || DEFAULT_REGION,
-            source: 'credentials-file'
-          }
-        }
-      }
       return null
+    }
+
+    const maskSecretId = (value) => value.length <= 8
+      ? value.slice(0, 2) + '***'
+      : value.slice(0, 4) + '***' + value.slice(-4)
+
+    function getCredentialsStatus() {
+      const cred = resolveCredentials()
+      if (!cred) return { configured: false, region: DEFAULT_REGION, source: null }
+      return {
+        configured: true,
+        secretIdMasked: maskSecretId(cred.secretId),
+        region: cred.region,
+        source: cred.source
+      }
+    }
+
+    function saveCredentials(input) {
+      const payload = input && typeof input === 'object' ? input : {}
+      const secretId = clean(payload.secretId)
+      const secretKey = clean(payload.secretKey)
+      if (!secretId || !secretKey) throw new Error('请填写 SecretId 和 SecretKey')
+      const file = credentialsFile()
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, JSON.stringify({
+        secretId,
+        secretKey,
+        region: clean(payload.region) || DEFAULT_REGION
+      }, null, 2), { mode: 0o600, encoding: 'utf8' })
+      return getCredentialsStatus()
+    }
+
+    function clearCredentials() {
+      try {
+        fs.unlinkSync(credentialsFile())
+      } catch (error) {
+        if (!error || error.code !== 'ENOENT') throw error
+      }
+      return getCredentialsStatus()
     }
 
     const sha256Hex = (data) => crypto.createHash('sha256').update(data).digest('hex')
@@ -240,6 +239,23 @@
     let cachedAt = 0
     let inFlight = null
 
+    const invalidateCache = () => {
+      cache = null
+      cachedAt = 0
+    }
+
+    ipcMain.handle('tokenplan:credentials:get', () => getCredentialsStatus())
+    ipcMain.handle('tokenplan:credentials:save', (_event, payload) => {
+      const status = saveCredentials(payload)
+      invalidateCache()
+      return status
+    })
+    ipcMain.handle('tokenplan:credentials:clear', () => {
+      const status = clearCredentials()
+      invalidateCache()
+      return status
+    })
+
     ipcMain.handle('tokenplan:quota', async (_event, options) => {
       const force = !!(options && options.force)
       const cred = resolveCredentials()
@@ -247,7 +263,7 @@
         return {
           status: 'unconfigured',
           message:
-            '未找到腾讯云 SecretId / SecretKey。可配置 ~/.pi/agent/auth.json（tencent-tokenplan 的 env），或 %LOCALAPPDATA%\\OrcaTokenPlanUsage\\credentials.json。'
+            '未找到腾讯云 SecretId / SecretKey。请在「设置 → AI 提供商账户 → 腾讯云」中填写并保存。'
         }
       }
       const now = Date.now()

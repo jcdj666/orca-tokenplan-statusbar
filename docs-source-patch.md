@@ -8,7 +8,7 @@
 - "腾讯云" 渐变品牌文字
 - `已用 <当月已用> / <总量>` 数字
 - 圆角渐变图形进度条（蓝 → 青；≥70% 橙黄；≥90% 红）
-- 圆角百分比胶囊
+- 彩色百分比数字（无胶囊底色）
 - 悬停 Tooltip：可用额度、周期进度、周期到期、Token 用量、更新时间
 - 点击立即刷新；每 30 秒自动刷新；窗口重新聚焦时刷新
 
@@ -20,14 +20,20 @@
   修改：在状态栏左侧最前方插入 `<TencentTokenPlanStatusSegment />`
   （位于 `<PluginStatusBarItems alignment="left" />` 之前）。
 - `src/main/tokenplan-usage/tokenplan-quota.ts`
-  新增主进程模块：解析腾讯云凭据、TC3-HMAC-SHA256 签名调用
-  `DescribeTokenPlanPersonalPackage`、缓存与归一化额度数据。
+  新增主进程模块：解析并保存腾讯云凭据（与 pi 解耦）、TC3-HMAC-SHA256 签名调用
+  `DescribeTokenPlanPersonalPackage`、缓存与归一化额度数据，注册
+  `tokenplan:credentials:get` / `save` / `clear` 与 `tokenplan:quota` IPC。
 - `src/main/index.ts`
-  修改：启动时调用 `registerTokenPlanQuotaIpc(ipcMain)`
+  修改：启动时调用 `registerTokenplanUsageIpc(ipcMain)`
   （参考 `register-tokenplan-usage-ipc.ts`）。
 - `src/preload/index.ts`
-  修改：向 `window.api` 增加 `tokenplanQuota(options)`，通过 IPC 调用主进程
-  `tokenplan:quota`（参考 `src/preload/tokenplan-usage-bridge.ts`）。
+  修改：向 `window.api` 增加 `tokenplanQuota(options)` 与
+  `tokenplanCredentials(action, payload)`（参考 `src/preload/tokenplan-usage-bridge.ts`）。
+- `src/renderer/src/components/settings/accounts/usage/TencentCloudAccountsSection.tsx`
+  新增设置页「AI 提供商账户 → 腾讯云」子项，结构参考 Orca 源码
+  `settings/accounts/usage/DeepSeekAccountsSection.tsx`（`AccountProvider` +
+  `SearchableSetting` + 凭据状态行 + 保存/清除按钮），在
+  `accounts-pane-usage-sections.tsx` 的 `renderAccountsUsageSections` 末尾追加。
 
 ## 与安装补丁的对应关系
 
@@ -42,17 +48,20 @@
    `renderer-snippet.js`（与 `TencentTokenPlanStatusSegment.tsx` 等价的编译版组件），并把
    状态栏左侧子节点从 `children:[S,C,M,N,P,F]` 改为
    `children:[$.jsx(TpQuotaWidget,{}),S,C,M,N,P,F]`，同时更新 `app.asar` 头部中的文件大小。
-3. 安装前备份原始 `app.asar` 与 `StatusBar-*.js` 到
+3. 定位设置页 bundle（`assets/*.js` 中含 `DeepSeek API` 与 `Paste your DeepSeek API key` 的文件），
+   在其末尾注入 `settings-snippet.js`：以 DeepSeek API 卡片 DOM 为模板，在其后追加等价的
+   「腾讯云」卡片，绑定 `window.api.tokenplanCredentials`；并更新 `app.asar` 头部该文件大小与 unpacked 标记。
+4. 安装前备份原始 `app.asar`、`StatusBar-*.js` 与设置页 bundle 到
    `%LOCALAPPDATA%\OrcaTokenPlanUsage\backup`，安装程序的“还原原版”可回滚。
 
-## 凭据解析顺序
+## 凭据解析顺序（已与 pi 解耦）
 
-1. 环境变量 `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`（及可选 SESSION_TOKEN / REGION）
-2. `~/.pi/agent/auth.json` 中 `tencent-tokenplan` 的 `env`
-3. `~/.pi/agent/tokenplan.json` 的 `secretId` / `secretKey`
-4. `%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json` 的 `secretId` / `secretKey` / `region`
+1. Orca 设置页保存的 `%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json`
+   （由 `tokenplan:credentials:save` 写入，字段 `secretId` / `secretKey` / `region`）
+2. 环境变量 `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`（及可选 SESSION_TOKEN / REGION）
 
-凭据只留在主进程，渲染进程只通过 IPC 获取额度数字。
+不再读取 `~/.pi/agent/auth.json` 或 `~/.pi/agent/tokenplan.json`。凭据只留在主进程，
+渲染进程只通过 IPC 获取状态（SecretId 脱敏）与额度数值，SecretKey 不回传。
 
 ## Orca 更新后的适配
 

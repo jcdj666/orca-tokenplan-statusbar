@@ -42,10 +42,24 @@ function findStatusBarFile() {
   throw new Error('StatusBar asset not found')
 }
 
+function findSettingsFile() {
+  for (const name of readdirSync(assetsDir).filter((n) => n.endsWith('.js'))) {
+    const full = join(assetsDir, name)
+    const text = readFileSync(full, 'utf8')
+    if (text.includes('DeepSeek API') && text.includes('Paste your DeepSeek API key')) {
+      return { name, full, text }
+    }
+  }
+  throw new Error('Settings asset not found')
+}
+
 if (restore) {
   if (existsSync(backupAsar)) copyFileSync(backupAsar, asarPath)
   for (const name of readdirSync(backupDir).filter((n) => /^StatusBar-.*\.js$/.test(n))) {
     copyFileSync(join(backupDir, name), join(assetsDir, name))
+  }
+  for (const name of readdirSync(backupDir).filter((n) => n.startsWith('settings-'))) {
+    copyFileSync(join(backupDir, name), join(assetsDir, name.slice('settings-'.length)))
   }
   console.log('restored')
   process.exit(0)
@@ -55,6 +69,7 @@ mkdirSync(backupDir, { recursive: true })
 const mainSnippet = readFileSync(join(patchDir, 'main-snippet.js'), 'utf8')
 const preloadSnippet = readFileSync(join(patchDir, 'preload-snippet.js'), 'utf8')
 const widgetSnippet = readFileSync(join(patchDir, 'renderer-snippet.js'), 'utf8')
+const settingsSnippet = readFileSync(join(patchDir, 'settings-snippet.js'), 'utf8')
 
 // 1. Restore originals first when this installation was already patched.
 const hadMainPatch = existsSync(unpackedMain) && readFileSync(unpackedMain, 'utf8').includes('ORCA_TOKENPLAN_PATCH')
@@ -87,9 +102,14 @@ const mainAnchor = "module.exports = require('./main-runtime.js')"
 if (originalMain.split(mainAnchor).length !== 2) throw new Error('main anchor not unique')
 const patchedMain = originalMain.replace(mainAnchor, mainSnippet + '\n' + mainAnchor)
 
-const preloadAnchor = 'if(process.contextIsolated)try{e.contextBridge.exposeInMainWorld(`api`,g2)}'
-if (originalPreload.split(preloadAnchor).length !== 2) throw new Error('preload anchor not unique')
-const patchedPreload = originalPreload.replace(preloadAnchor, preloadSnippet + '\n' + preloadAnchor)
+const preloadAnchor = 'if(process.contextIsolated)try{e.contextBridge.exposeInMainWorld(`api`,'
+const apiObjMatch = /exposeInMainWorld\(`api`,([A-Za-z0-9_$]+)/.exec(originalPreload)
+if (originalPreload.split(preloadAnchor).length !== 2 || !apiObjMatch) throw new Error('preload anchor not unique')
+const apiObj = apiObjMatch[1]
+const patchedPreload = originalPreload.replace(
+  preloadAnchor,
+  preloadSnippet.replaceAll('__API_OBJ__', apiObj) + '\n' + preloadAnchor
+)
 
 mkdirSync(dirname(unpackedMain), { recursive: true })
 mkdirSync(dirname(unpackedPreload), { recursive: true })
@@ -107,16 +127,31 @@ if (statusBar.text.includes('ORCA_TOKENPLAN_WIDGET_V1')) {
 } else {
   copyFileSync(statusBar.full, backupStatus)
 }
-const statusChildrenAnchor = 'children:[S,C,M,N,P,F]'
-if (statusBar.text.split(statusChildrenAnchor).length !== 2) throw new Error('StatusBar children anchor not unique')
+const statusChildrenAnchor = [
+  'children:[S,C,M,N,P,F]',   // Orca 1.4.326
+  'children:[x,C,M,P,F,I]'    // Orca 1.4.327
+].find((candidate) => statusBar.text.split(candidate).length === 2)
+if (!statusChildrenAnchor) throw new Error('StatusBar children anchor not unique')
 const exportIndex = statusBar.text.lastIndexOf('export{ah as StatusBar')
 if (exportIndex < 0) throw new Error('StatusBar export anchor not found')
 patchedStatus =
   statusBar.text.slice(0, exportIndex) + '\n' + widgetSnippet + '\n' + statusBar.text.slice(exportIndex)
 patchedStatus = patchedStatus.replace(
   statusChildrenAnchor,
-  'children:[$.jsx(TpQuotaWidget,{}),S,C,M,N,P,F]'
+  statusChildrenAnchor.replace('children:[', 'children:[$.jsx(TpQuotaWidget,{}),')
 )
+
+// 4. Prepare renderer Settings bundle (Tencent Cloud credentials card).
+const settings = findSettingsFile()
+const backupSettings = join(backupDir, 'settings-' + settings.name)
+let patchedSettings
+if (settings.text.includes('ORCA_TOKENPLAN_PATCH v2')) {
+  if (!existsSync(backupSettings)) throw new Error('Settings is already patched but backup is missing')
+  settings.text = readFileSync(backupSettings, 'utf8')
+} else {
+  copyFileSync(settings.full, backupSettings)
+}
+patchedSettings = settings.text.trimEnd() + '\n' + settingsSnippet + '\n'
 
 let newHeaderStr = headerStr
 const mainOld = `"size":${mainEntry.size},"offset":"${mainEntry.offset}"`
@@ -134,6 +169,22 @@ newHeaderStr = newHeaderStr.replace(
   `"${statusBar.name}":{"size":${Buffer.byteLength(patchedStatus)},"unpacked":true`
 )
 
+const settingsEntry = header.files.out.files.renderer.files.assets.files[settings.name]
+const settingsOld = `"${settings.name}":{"size":${settingsEntry.size},"unpacked":true}`
+if (newHeaderStr.split(settingsOld).length !== 2) {
+  const settingsPacked = `"${settings.name}":{"size":${settingsEntry.size},"offset":"${settingsEntry.offset}"}`
+  if (newHeaderStr.split(settingsPacked).length !== 2) throw new Error('Settings header entry not unique')
+  newHeaderStr = newHeaderStr.replace(
+    settingsPacked,
+    `"${settings.name}":{"size":${Buffer.byteLength(patchedSettings)},"unpacked":true}`
+  )
+} else {
+  newHeaderStr = newHeaderStr.replace(
+    settingsOld,
+    `"${settings.name}":{"size":${Buffer.byteLength(patchedSettings)},"unpacked":true}`
+  )
+}
+
 let newHeaderBuf = Buffer.from(newHeaderStr, 'utf8')
 if (newHeaderBuf.length > headerJsonLen) {
   throw new Error(`new asar header is larger than original (${newHeaderBuf.length} > ${headerJsonLen})`)
@@ -147,3 +198,5 @@ writeFileSync(asarPath, Buffer.concat([asar.subarray(0, 16), newHeaderBuf, asar.
 console.log('patched app.asar main/preload bridge')
 writeFileSync(statusBar.full, patchedStatus, 'utf8')
 console.log(`patched renderer ${statusBar.name} (${statusBar.text.length} -> ${patchedStatus.length} bytes)`)
+writeFileSync(settings.full, patchedSettings, 'utf8')
+console.log(`patched settings ${settings.name} (${settings.text.length} -> ${patchedSettings.length} bytes)`)
