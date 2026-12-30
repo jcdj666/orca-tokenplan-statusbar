@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { vendorLogo } from './vendor-logos'
 
 /**
  * Per-turn Token & timing chip rendered beside Orca's message action bar.
@@ -91,9 +92,17 @@ function Popover({ data }: { data: TurnStats }) {
   return (
     <div className="w-[348px] rounded-[14px] border border-black/10 bg-white p-4 text-xs text-slate-800 shadow-[0_18px_40px_rgba(15,23,42,.18)]">
       <div className="mb-3 flex items-center gap-2.5">
-        <div className="flex size-[38px] items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-violet-500 to-sky-400 text-white">
-          ✦
-        </div>
+        {(() => {
+          const logo = vendorLogo(data.provider, data.model)
+          return (
+            <div
+              className={`flex size-[38px] shrink-0 items-center justify-center rounded-full border ${
+                logo ? 'border-black/[0.08] bg-white' : 'border-0 bg-gradient-to-br from-indigo-500 via-violet-500 to-sky-400 text-white'
+              }`}
+              dangerouslySetInnerHTML={{ __html: logo || '✦' }}
+            />
+          )
+        })()}
         <div className="min-w-0">
           <div className="truncate text-[13.5px] font-semibold text-slate-900">{data.model}</div>
           <div className="truncate text-[11.5px] text-slate-500">

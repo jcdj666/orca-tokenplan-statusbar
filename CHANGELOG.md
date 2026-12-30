@@ -1,5 +1,11 @@
 # 更新日志
 
+## v1.2.2 (2026-12-30)
+
+- **弹窗头部换成模型厂家官方 Logo**：按模型名 / provider 自动识别并展示厂家彩色 Logo（内置 48 个：DeepSeek、腾讯混元、腾讯云、OpenAI、Claude/Anthropic、Gemini/Google、通义千问、智谱 GLM、Kimi/月之暗面、豆包/字节、文心/百度、MiniMax、Meta Llama、Mistral、Grok/xAI、Cohere、百川、阶跃星辰、讯飞星火、零一万物 Yi、AWS/Bedrock/Nova、微软 Copilot、NVIDIA、华为、商汤、昆仑万维、InternLM、360、ModelScope、硅基流动、OpenRouter、Ollama 等），未知厂家回退到默认星标。
+- Logo 来源：Lobe Icons (MIT) 与 Simple Icons (CC0)，SVG 内联打包，离线可用，不依赖外部网络。
+- 同步新增 `src/renderer/src/components/native-chat/messages/actions/vendor-logos.ts` 参考源码与 `scripts/generate-vendor-logos.mjs` 生成脚本。
+
 ## v1.2.1 (2026-12-30)
 
 - **修正 Token 速度 / 耗时口径**：端到端耗时与吞吐现在只按 **pi 框架内时间** 计算（本轮第一条助手消息开始 → 最后一条助手消息结束），不再把 Orca 发送提示到 pi 的发送/排队延迟计入；模型生成 TPS 仍按 pi 助手消息 `durationMs` 聚合计算。
