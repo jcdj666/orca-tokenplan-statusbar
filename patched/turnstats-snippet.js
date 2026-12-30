@@ -122,11 +122,20 @@
       let toolCalls = 0
       let model = null
       let provider = null
+      /** pi 框架内的时间边界：从本轮第一条助手消息开始到最后一条助手消息结束。
+       *  不含 Orca → pi 的发送/排队时间（user 消息到首条 assistant 之间）。 */
+      let piStart = null
+      let piEnd = null
       for (const rec of slice) {
         if (rec.role === 'assistant') {
           modelCalls += 1
           if (rec.model) model = rec.model
           if (rec.provider) provider = rec.provider
+          if (typeof rec.timestamp === 'number') {
+            if (piStart === null) piStart = rec.timestamp
+            const recEnd = rec.timestamp + (typeof rec.durationMs === 'number' ? rec.durationMs : 0)
+            if (piEnd === null || recEnd > piEnd) piEnd = recEnd
+          }
           if (typeof rec.durationMs === 'number') modelMs += rec.durationMs
           const u = rec.usage
           if (u) {
@@ -142,21 +151,16 @@
           if (typeof rec.durationMs === 'number') toolMs += rec.durationMs
         }
       }
-      const target = records[targetIndex]
-      const startTs = records[startIndex] && records[startIndex].timestamp
-      const targetEnd =
-        typeof target.timestamp === 'number'
-          ? target.timestamp + (typeof target.durationMs === 'number' ? target.durationMs : 0)
-          : null
-      const durationMs = startTs != null && targetEnd != null ? Math.max(0, targetEnd - startTs) : 0
+      // 只统计 pi 框架内耗时；Orca 发送提示到 pi 的这段时间不计入。
+      const durationMs = piStart != null && piEnd != null ? Math.max(0, piEnd - piStart) : modelMs + toolMs
       const approvalMs = 0
       const otherMs = Math.max(0, durationMs - modelMs - toolMs - approvalMs)
       const computedTotal = input + output + cacheRead + cacheWrite
       const finalTotal = total > 0 ? total : computedTotal
       return {
         status: 'ok',
-        startedAt: startTs,
-        endedAt: targetEnd,
+        startedAt: piStart,
+        endedAt: piEnd,
         durationMs,
         model: model || 'unknown',
         provider: provider || '',

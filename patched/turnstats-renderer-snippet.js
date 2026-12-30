@@ -228,8 +228,8 @@ function tpstatsBuildPopover(data) {
   var perfSec = tpstatsEl('div', 'tpstats-sec');
   var perfRows = [
     ['模型生成 TPS', tpstatsSpeed(data.tpsModel) + ' Token/秒'],
-    ['端到端吞吐', tpstatsSpeed(data.tpsEndToEnd) + ' Token/秒'],
-    ['端到端耗时', tpstatsDuration(data.durationMs)],
+    ['端到端吞吐（pi）', tpstatsSpeed(data.tpsEndToEnd) + ' Token/秒'],
+    ['框架耗时（pi）', tpstatsDuration(data.durationMs)],
     ['输出 / 推理', tpstatsCompact(d.output) + ' / ' + tpstatsCompact(d.reasoning) + ' Tokens']
   ];
   for (var i = 0; i < perfRows.length; i++) {

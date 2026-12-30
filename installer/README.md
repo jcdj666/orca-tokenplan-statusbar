@@ -1,4 +1,4 @@
-# Orca 增强补丁：腾讯云 Token Plan 状态栏 + 每轮对话 Token/耗时统计 v1.2.0
+# Orca 增强补丁：腾讯云 Token Plan 状态栏 + 每轮对话 Token/耗时统计 v1.2.1
 
 直接在 **Orca 窗口左下角状态栏** 渲染原生图形组件（修改 Orca 源码/渲染产物，**不是插件，
 也不是文字进度条**）：
@@ -11,7 +11,7 @@
 - 悬停显示白底深色文字 Tooltip：可用额度、周期进度、周期到期、Token 用量、更新时间
 - 点击立即刷新；每 30 秒自动刷新；窗口重新聚焦时刷新
 
-### 每轮对话 Token / 时间统计（v1.2.0）
+### 每轮对话 Token / 时间统计（v1.2.0 新增，v1.2.1 修正耗时口径）
 
 每条助手回复操作栏时间戳右侧显示 `4.84M Tokens · 131.0 Token/秒` 统计芯片；悬停或点击
 弹出 Cherry Studio 风格白色明细卡片：Token 使用（输入 / 文本输出 / 推理）、输入构成
@@ -28,7 +28,7 @@
 
 ## 安装 / 更新
 
-双击运行 **`Orca-TokenPlan-UI-Setup-1.2.0.exe`**：
+双击运行 **`Orca-TokenPlan-UI-Setup-1.2.1.exe`**：
 
 - **安装 / 更新**：自动定位 Orca 安装目录，备份原始文件，把状态栏 UI 组件、设置页
   「腾讯云」凭据卡片与 main/preload 桥接补丁写入 Orca 安装目录：
@@ -48,9 +48,9 @@
 - 安装程序会把自己复制为
   `%LOCALAPPDATA%\OrcaTokenPlanUsage\OrcaTokenPlanUsage-Manager.exe`，之后可随时更新或还原。
 - 静默命令行：
-  - `Orca-TokenPlan-UI-Setup-1.2.0.exe --silent-install`
-  - `Orca-TokenPlan-UI-Setup-1.2.0.exe --silent-restore`
-  - `Orca-TokenPlan-UI-Setup-1.2.0.exe --silent-install --orca "D:\Program Files\Orca"`
+  - `Orca-TokenPlan-UI-Setup-1.2.1.exe --silent-install`
+  - `Orca-TokenPlan-UI-Setup-1.2.1.exe --silent-restore`
+  - `Orca-TokenPlan-UI-Setup-1.2.1.exe --silent-install --orca "D:\Program Files\Orca"`
   - 日志：`%LOCALAPPDATA%\OrcaTokenPlanUsage\core-install.log`
 
 > 安装程序未做代码签名，Windows SmartScreen 如提示未知发布者，选择“更多信息 → 仍要运行”。
@@ -86,7 +86,7 @@ Windows 下为 DPAPI 按当前用户加密；旧版明文文件首次读取时�
 
 ## 包内容
 
-- `Orca-TokenPlan-UI-Setup-1.2.0.exe` — 安装/更新/还原程序
+- `Orca-TokenPlan-UI-Setup-1.2.1.exe` — 安装/更新/还原程序
 - `source/` — Orca 源码级改动文件（React 组件、主进程额度模块、turn-stats 聚合模块、preload 桥接、设置页腾讯云子项、对话统计芯片）
 - `patched/` — 安装程序实际注入到已编译 Orca 的等价片段（含 `turnstats-*.js`）
 - `README.md` — 本说明

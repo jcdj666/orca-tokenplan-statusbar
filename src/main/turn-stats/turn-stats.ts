@@ -171,11 +171,20 @@ function computeTurn(records: PiRecord[], targetIndex: number): TurnStats {
   let toolCalls = 0
   let model: string | null = null
   let provider: string | null = null
+  // pi framework time boundaries: from the first assistant message's start to the last
+  // assistant message's end. Excludes Orca -> pi prompt delivery / queueing latency.
+  let piStart: number | null = null
+  let piEnd: number | null = null
   for (const rec of slice) {
     if (rec.role === 'assistant') {
       modelCalls += 1
       if (rec.model) model = rec.model
       if (rec.provider) provider = rec.provider
+      if (typeof rec.timestamp === 'number') {
+        if (piStart === null) piStart = rec.timestamp
+        const recEnd = rec.timestamp + (typeof rec.durationMs === 'number' ? rec.durationMs : 0)
+        if (piEnd === null || recEnd > piEnd) piEnd = recEnd
+      }
       if (typeof rec.durationMs === 'number') modelMs += rec.durationMs
       const u = rec.usage
       if (u) {
@@ -191,20 +200,14 @@ function computeTurn(records: PiRecord[], targetIndex: number): TurnStats {
       if (typeof rec.durationMs === 'number') toolMs += rec.durationMs
     }
   }
-  const target = records[targetIndex]
-  const startTs = records[startIndex]?.timestamp ?? null
-  const targetEnd =
-    typeof target.timestamp === 'number'
-      ? target.timestamp + (typeof target.durationMs === 'number' ? target.durationMs : 0)
-      : null
-  const durationMs = startTs != null && targetEnd != null ? Math.max(0, targetEnd - startTs) : 0
+  const durationMs = piStart != null && piEnd != null ? Math.max(0, piEnd - piStart) : modelMs + toolMs
   const approvalMs = 0
   const otherMs = Math.max(0, durationMs - modelMs - toolMs - approvalMs)
   const finalTotal = total > 0 ? total : input + output + cacheRead + cacheWrite
   return {
     status: 'ok',
-    startedAt: startTs,
-    endedAt: targetEnd,
+    startedAt: piStart,
+    endedAt: piEnd,
     durationMs,
     model: model ?? 'unknown',
     provider: provider ?? '',

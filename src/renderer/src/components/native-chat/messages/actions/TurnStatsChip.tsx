@@ -139,8 +139,8 @@ function Popover({ data }: { data: TurnStats }) {
       <div className="mt-3 space-y-1.5">
         {[
           ['模型生成 TPS', `${speed(data.tpsModel)} Token/秒`],
-          ['端到端吞吐', `${speed(data.tpsEndToEnd)} Token/秒`],
-          ['端到端耗时', duration(data.durationMs)],
+          ['端到端吞吐（pi）', `${speed(data.tpsEndToEnd)} Token/秒`],
+          ['框架耗时（pi）', duration(data.durationMs)],
           ['输出 / 推理', `${compact(d.output)} / ${compact(d.reasoning)} Tokens`]
         ].map(([label, value]) => (
           <div key={label} className="flex justify-between text-slate-600">
@@ -169,7 +169,7 @@ function Popover({ data }: { data: TurnStats }) {
         <span>
           模型调用 {data.counts.modelCalls} 次 · 工具调用 {data.counts.toolCalls} 次
         </span>
-        <span>点击可固定 · 悬停查看</span>
+        <span>耗时仅统计 pi 框架内时间 · 点击可固定</span>
       </div>
     </div>
   )
