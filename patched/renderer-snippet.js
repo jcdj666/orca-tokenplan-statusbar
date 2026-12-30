@@ -11,14 +11,12 @@ var TPQ_LOGO_SVG =
   var style = document.createElement('style');
   style.id = 'tpq-quota-style';
   style.textContent =
-    '.tpq-host{position:relative;display:inline-flex;align-items:center;flex-shrink:0;height:24px;}' +
-    '.tpq-tip-panel{display:none;position:absolute;bottom:calc(100% + 8px);left:0;z-index:9999;pointer-events:none;}' +
-    '.tpq-host:hover .tpq-tip-panel{display:flex;}' +
     '.tpq-root{display:inline-flex!important;align-items:center!important;gap:6px!important;height:21px!important;' +
     'padding:0 4px 0 2px!important;border:0!important;background:transparent!important;box-shadow:none!important;' +
     'color:var(--foreground);cursor:pointer;font-family:inherit;flex-shrink:0;user-select:none;' +
-    'transition:background .16s,transform .12s;outline:none;min-height:0!important;}' +
-    '.tpq-root:hover{background:color-mix(in oklab,var(--foreground) 6%,transparent);border-radius:4px;}' +
+    'transition:background .16s,transform .12s;outline:none;min-height:0!important;text-decoration:none!important;}' +
+    '.tpq-root:hover{background:color-mix(in oklab,var(--foreground) 6%,transparent)!important;' +
+    'border:0!important;box-shadow:none!important;text-decoration:none!important;border-radius:4px;}' +
     '.tpq-root:active{transform:translateY(.5px);}' +
     '.tpq-root:focus-visible{box-shadow:0 0 0 1px var(--ring,var(--foreground));border-radius:4px;}' +
     '.tpq-logo{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex-shrink:0;}' +
@@ -101,11 +99,70 @@ function tpqLoad(force) {
   return Promise.resolve(api({ force: !!force }));
 }
 
-function tpqRow(label, value) {
-  return $.jsxs('div', { className: 'tpq-tip-row', children: [
-    $.jsx('span', { children: label }, 'l'),
-    $.jsx('b', { children: value }, 'v')
-  ] }, label);
+function tpqEsc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function tpqRowHtml(label, value) {
+  return '<div class="tpq-tip-row"><span>' + tpqEsc(label) + '</span><b>' + tpqEsc(value) + '</b></div>';
+}
+
+/** Tooltip 挂到 document.body（position:fixed），避免被状态栏的 overflow-clip 裁切。 */
+var tpqActiveTip = null;
+function tpqHideTip() {
+  if (tpqActiveTip && tpqActiveTip.parentNode) tpqActiveTip.parentNode.removeChild(tpqActiveTip);
+  tpqActiveTip = null;
+}
+function tpqShowTip(anchor, html) {
+  tpqHideTip();
+  if (!anchor || !document.body || !document.documentElement) return;
+  var node = document.createElement('div');
+  node.className = 'tpq-tooltip-content tpq-tip';
+  node.innerHTML = html;
+  node.style.cssText = 'position:fixed;z-index:99999;pointer-events:none;display:flex;flex-direction:column;gap:2px;';
+  document.body.appendChild(node);
+  var rect = anchor.getBoundingClientRect();
+  var width = node.offsetWidth || 240;
+  var left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  node.style.left = left + 'px';
+  node.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
+  tpqActiveTip = node;
+}
+
+function tpqTipHtml(state, result, pct) {
+  var title = '<div class="tpq-tip-title"><span class="tpq-logo">' + TPQ_LOGO_SVG + '</span><span>' +
+    tpqEsc('腾讯云 Token Plan · ' + (result && result.seriesLabel ? result.seriesLabel : '个人版')) + '</span></div>';
+  if (result) {
+    var rows = [];
+    rows.push(tpqRowHtml('当月已用', tpqFmt(result.monthUsed) + ' / ' + tpqFmt(result.monthTotal) + ' 积分'));
+    rows.push(tpqRowHtml('使用百分比', pct.toFixed(2) + '%'));
+    rows.push(tpqRowHtml('可用额度', tpqFmt(result.monthAvailable) + ' 积分'));
+    if (result.currentCycle != null && result.totalCycles != null) {
+      rows.push(tpqRowHtml('周期进度', result.currentCycle + '/' + result.totalCycles +
+        (result.remainCycles != null ? '（剩余 ' + result.remainCycles + '）' : '')));
+    }
+    if (result.periodEndDate) rows.push(tpqRowHtml('当前周期到期', result.periodEndDate));
+    if (result.inputTokens != null || result.outputTokens != null || result.cacheTokens != null) {
+      rows.push(tpqRowHtml('Token 用量', '输入 ' + tpqTokens(result.inputTokens || 0) + ' / 输出 ' +
+        tpqTokens(result.outputTokens || 0) + ' / 缓存 ' + tpqTokens(result.cacheTokens || 0)));
+    }
+    rows.push(tpqRowHtml('更新时间', tpqTime(state.fetchedAt)));
+    if (state.staleError) {
+      rows.push('<div class="tpq-tip-note tpq-tip-error">刷新失败（显示上次结果）：' + tpqEsc(state.staleError) + '</div>');
+    }
+    rows.push('<div class="tpq-tip-note">点击立即刷新 · 每 30 秒自动刷新</div>');
+    return title + rows.join('');
+  }
+  var msg = !state || state.status === 'loading'
+    ? '正在获取腾讯云 Token Plan 额度…'
+    : state.status === 'unconfigured'
+      ? state.message
+      : ('查询失败：' + state.message);
+  return title + '<div class="' + (state && state.status === 'error' ? 'tpq-tip-error' : '') + '">' +
+    tpqEsc(msg) + '</div>' +
+    '<div class="tpq-tip-note">点击重试 · 凭据可在「设置 → AI 提供商账户 → 腾讯云」中填写</div>';
 }
 
 function TpQuotaWidget() {
@@ -185,58 +242,18 @@ function TpQuotaWidget() {
   var ariaLabel = ok
     ? '腾讯云 Token Plan 已用 ' + tpqFmt(result.monthUsed) + ' / ' + tpqFmt(result.monthTotal) + '，' + pct.toFixed(2) + '%'
     : '腾讯云 Token Plan ' + (!state || state.status === 'loading' ? '连接中' : state.status === 'unconfigured' ? '未配置凭据' : '查询失败');
+  var btnRef = Z.useRef(null);
   var button = $.jsxs('button', {
     type: 'button',
+    ref: btnRef,
     className: rootClass,
     onClick: onClick,
+    onMouseEnter: function () { tpqShowTip(btnRef.current, tpqTipHtml(state, result, pct)); },
+    onMouseLeave: tpqHideTip,
     'aria-label': ariaLabel,
     children: children
   });
 
-  var tip;
-  if (ok) {
-    var rows = [];
-    rows.push($.jsxs('div', { className: 'tpq-tip-title', children: [
-      $.jsx('span', { className: 'tpq-logo', dangerouslySetInnerHTML: { __html: TPQ_LOGO_SVG } }, 'logo'),
-      $.jsx('span', { children: '腾讯云 Token Plan · ' + (result.seriesLabel || '个人版') }, 'title')
-    ] }, 'title'));
-    rows.push(tpqRow('当月已用', tpqFmt(result.monthUsed) + ' / ' + tpqFmt(result.monthTotal) + ' 积分'));
-    rows.push(tpqRow('使用百分比', pct.toFixed(2) + '%'));
-    rows.push(tpqRow('可用额度', tpqFmt(result.monthAvailable) + ' 积分'));
-    if (result.currentCycle != null && result.totalCycles != null) {
-      rows.push(tpqRow('周期进度', result.currentCycle + '/' + result.totalCycles +
-        (result.remainCycles != null ? '（剩余 ' + result.remainCycles + '）' : '')));
-    }
-    if (result.periodEndDate) rows.push(tpqRow('当前周期到期', result.periodEndDate));
-    if (result.inputTokens != null || result.outputTokens != null || result.cacheTokens != null) {
-      rows.push(tpqRow('Token 用量', '输入 ' + tpqTokens(result.inputTokens || 0) + ' / 输出 ' +
-        tpqTokens(result.outputTokens || 0) + ' / 缓存 ' + tpqTokens(result.cacheTokens || 0)));
-    }
-    rows.push(tpqRow('更新时间', tpqTime(state.fetchedAt)));
-    if (state.staleError) {
-      rows.push($.jsx('div', { className: 'tpq-tip-note tpq-tip-error', children: '刷新失败（显示上次结果）：' + state.staleError }, 'err'));
-    }
-    rows.push($.jsx('div', { className: 'tpq-tip-note', children: '点击立即刷新 · 每 30 秒自动刷新' }, 'note'));
-    tip = $.jsx('div', { className: 'tpq-tip', children: rows });
-  } else {
-    var msg = !state || state.status === 'loading'
-      ? '正在获取腾讯云 Token Plan 额度…'
-      : state.status === 'unconfigured'
-        ? state.message
-        : ('查询失败：' + state.message);
-    tip = $.jsx('div', { className: 'tpq-tip', children: [
-      $.jsxs('div', { className: 'tpq-tip-title', children: [
-        $.jsx('span', { className: 'tpq-logo', dangerouslySetInnerHTML: { __html: TPQ_LOGO_SVG } }, 'logo'),
-        $.jsx('span', { children: '腾讯云 Token Plan' }, 'title')
-      ] }, 'title'),
-      $.jsx('div', { className: state && state.status === 'error' ? 'tpq-tip-error' : '', children: msg }, 'msg'),
-      $.jsx('div', { className: 'tpq-tip-note', children: '点击重试 · 凭据可在「设置 → AI 提供商账户 → 腾讯云」中填写' }, 'note')
-    ] });
-  }
-
-  // 不依赖 Orca 打包后的 Tooltip 压缩变量名（不同版本会重排），用原生 hover 面板渲染 Tooltip。
-  return $.jsxs('span', { className: 'tpq-host', children: [
-    button,
-    $.jsx('div', { className: 'tpq-tooltip-content tpq-tip-panel', children: tip }, 'tip')
-  ] });
+  // 直接返回单个 button，不套任何外层容器；Tooltip 由 tpqShowTip 挂到 document.body。
+  return button;
 }

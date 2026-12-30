@@ -1,5 +1,9 @@
 # 更新日志
 
+## v1.1.4 (2026-12-30)
+
+- **修复悬停 Tooltip 不显示与悬停阴影异常**：状态栏 `overflow-clip` 会裁切内部绝对定位面板，改为在 `onMouseEnter` 时把 Tooltip 以 `position:fixed` 挂到 `document.body`，移出时移除；组件直接返回单个 button，并显式抑制全局 hover 阴影/边框/下划线。
+
 ## v1.1.3 (2026-12-30)
 
 - **彻底修复状态栏白框与错位**：Orca 1.4.327 的 `StatusBar-*.js` 中 `ce`/`oe`/`se` 指向 DropdownMenu 而非 Tooltip，导致按钮被包进带白底边框的菜单触发器。改为自带 `.tpq-host` + 原生 hover Tooltip 面板，不再依赖 Orca 打包后的压缩变量名。

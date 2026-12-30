@@ -1,4 +1,4 @@
-# Orca 左下角腾讯云 Token Plan 用量（原生 UI 补丁）v1.1.3
+# Orca 左下角腾讯云 Token Plan 用量（原生 UI 补丁）v1.1.4
 
 直接在 **Orca 窗口左下角状态栏** 渲染原生图形组件（修改 Orca 源码/渲染产物，**不是插件，
 也不是文字进度条**）：
@@ -20,7 +20,7 @@
 
 ## 安装 / 更新 / 还原
 
-从 [Releases](../../releases) 下载最新的 `Orca-TokenPlan-UI-Setup-1.1.3.exe` 并双击运行：
+从 [Releases](../../releases) 下载最新的 `Orca-TokenPlan-UI-Setup-1.1.4.exe` 并双击运行：
 
 - **安装 / 更新**：自动定位 Orca 安装目录，备份原始文件，把状态栏 UI 组件与
   main/preload 桥接补丁写入 Orca 安装目录：
@@ -35,9 +35,9 @@
 - 安装程序会把自己复制为
   `%LOCALAPPDATA%\OrcaTokenPlanUsage\OrcaTokenPlanUsage-Manager.exe`，之后可随时更新或还原。
 - 静默命令行：
-  - `Orca-TokenPlan-UI-Setup-1.1.3.exe --silent-install`
-  - `Orca-TokenPlan-UI-Setup-1.1.3.exe --silent-restore`
-  - `Orca-TokenPlan-UI-Setup-1.1.3.exe --silent-install --orca "D:\Program Files\Orca"`
+  - `Orca-TokenPlan-UI-Setup-1.1.4.exe --silent-install`
+  - `Orca-TokenPlan-UI-Setup-1.1.4.exe --silent-restore`
+  - `Orca-TokenPlan-UI-Setup-1.1.4.exe --silent-install --orca "D:\Program Files\Orca"`
   - 日志：`%LOCALAPPDATA%\OrcaTokenPlanUsage\core-install.log`
 
 > 安装程序未做代码签名，Windows SmartScreen 如提示未知发布者，选择“更多信息 → 仍要运行”。
