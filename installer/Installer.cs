@@ -19,6 +19,8 @@ namespace OrcaTokenPlanStatusBarSetup
         private const string WidgetMarker = "ORCA_TOKENPLAN_WIDGET_V1";
         private const string SettingsMarker = "ORCA_TOKENPLAN_PATCH v2";
         private const string SettingsBackupPrefix = "settings-";
+        private const string TurnStatsMarker = "ORCA_TURNSTATS_PATCH_V1";
+        private const string TurnStatsBackupPrefix = "turnstats-";
 
         private TextBox logBox;
         private Label statusLabel;
@@ -50,14 +52,14 @@ namespace OrcaTokenPlanStatusBarSetup
             BackColor = Color.White;
 
             Label title = new Label();
-            title.Text = "腾讯云 Token Plan 用量 · Orca 左下角原生状态栏";
+            title.Text = "Orca 增强补丁 · Token Plan 状态栏 + 对话 Token/耗时统计";
             title.Font = new Font("Microsoft YaHei UI", 13F, FontStyle.Bold);
             title.AutoSize = true;
             title.Location = new Point(20, 18);
             Controls.Add(title);
 
             Label subtitle = new Label();
-            subtitle.Text = "修改 Orca 状态栏源码渲染图形组件：腾讯云 Logo + 渐变进度条 + 已用/总量/百分比";
+            subtitle.Text = "修改 Orca 渲染源码：左下角腾讯云额度组件 + 每条回复的 Token 与耗时统计弹窗";
             subtitle.ForeColor = Color.FromArgb(100, 100, 100);
             subtitle.AutoSize = true;
             subtitle.Location = new Point(22, 48);
@@ -116,7 +118,7 @@ namespace OrcaTokenPlanStatusBarSetup
                 }
             };
 
-            Log("本程序修改 Orca 安装目录中的状态栏渲染代码（app.asar 与 app.asar.unpacked），不安装任何 Orca 插件。");
+            Log("本程序修改 Orca 安装目录中的状态栏与对话渲染代码（app.asar 与 app.asar.unpacked），不安装任何 Orca 插件。");
             Log("安装前会自动备份原文件；可用“还原原版”回滚。安装完成后需要完全退出并重新启动 Orca。");
         }
 
@@ -182,7 +184,7 @@ namespace OrcaTokenPlanStatusBarSetup
             {
                 DialogResult answer = MessageBox.Show(
                     this,
-                    "确定要还原 Orca 原版状态栏并移除腾讯云 Token Plan 用量组件吗？\r\nOrca 需要重新启动后生效。",
+                    "确定要还原 Orca 原版状态栏并移除腾讯云 Token Plan 用量组件及对话 Token 统计吗？\r\nOrca 需要重新启动后生效。",
                     AppTitle,
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question);
@@ -382,6 +384,27 @@ namespace OrcaTokenPlanStatusBarSetup
             throw new Exception("未找到 Orca 设置页（AI 提供商账户）渲染文件，当前 Orca 版本可能已改变打包结构。");
         }
 
+        private string FindTurnStatsFile(string assetsDir, out string turnName, out string turnText)
+        {
+            turnName = null;
+            turnText = null;
+            string[] candidates = Directory.GetFiles(assetsDir, "structured-agent-session-delivery-notices-*.js");
+            List<string> files = new List<string>(candidates);
+            if (files.Count == 0) files.AddRange(Directory.GetFiles(assetsDir, "*.js"));
+            foreach (string file in files)
+            {
+                string text = File.ReadAllText(file, Encoding.UTF8);
+                if (text.IndexOf("data-native-chat-reply-actions", StringComparison.Ordinal) >= 0 &&
+                    text.IndexOf("components.native-chat.scrollMessageToTop", StringComparison.Ordinal) >= 0)
+                {
+                    turnName = Path.GetFileName(file);
+                    turnText = text;
+                    return file;
+                }
+            }
+            throw new Exception("未找到 Orca 对话消息操作栏渲染文件（data-native-chat-reply-actions），当前 Orca 版本可能已改变打包结构。");
+        }
+
         private void ReplaceAsarEntrySize(ref string headerStr, string fileName, int patchedSize)
         {
             string escapedName = Regex.Escape(fileName);
@@ -486,6 +509,8 @@ namespace OrcaTokenPlanStatusBarSetup
             string preloadSnippet = ReadResource("preload-snippet.js");
             string widgetSnippet = ReadResource("renderer-snippet.js");
             string settingsSnippet = ReadResource("settings-snippet.js");
+            string turnStatsSnippet = ReadResource("turnstats-snippet.js");
+            string turnStatsRendererSnippet = ReadResource("turnstats-renderer-snippet.js");
 
             string mainAnchor = "module.exports = require('./main-runtime.js')";
             string preloadAnchor = "if(process.contextIsolated)try{e.contextBridge.exposeInMainWorld(`api`,";
@@ -499,7 +524,7 @@ namespace OrcaTokenPlanStatusBarSetup
                 return;
             }
             string apiObj = apiObjMatch.Groups[1].Value;
-            string patchedMain = originalMain.Replace(mainAnchor, mainSnippet + "\n" + mainAnchor);
+            string patchedMain = originalMain.Replace(mainAnchor, mainSnippet + "\n" + turnStatsSnippet + "\n" + mainAnchor);
             string patchedPreload = originalPreload.Replace(
                 preloadAnchor,
                 preloadSnippet.Replace("__API_OBJ__", apiObj) + "\n" + preloadAnchor);
@@ -586,6 +611,56 @@ namespace OrcaTokenPlanStatusBarSetup
             int patchedSettingsSize = utf8NoBom.GetByteCount(patchedSettings);
             File.WriteAllText(settingsFile, patchedSettings, utf8NoBom);
 
+            SetStatus("正在添加对话每轮 Token / 耗时统计组件...");
+            string turnName;
+            string turnText;
+            string turnFile = FindTurnStatsFile(assetsDir, out turnName, out turnText);
+            string backupTurn = Path.Combine(backupDir, TurnStatsBackupPrefix + turnName);
+            if (turnText.IndexOf(TurnStatsMarker, StringComparison.Ordinal) >= 0)
+            {
+                if (!File.Exists(backupTurn))
+                {
+                    Log("对话统计文件已被修改但缺少原始备份: " + backupTurn);
+                    SetStatus("缺少备份，安装中止。");
+                    return;
+                }
+                turnText = File.ReadAllText(backupTurn, Encoding.UTF8);
+                Log("检测到对话统计旧补丁，已从备份恢复原始文件后重新应用。");
+            }
+            else
+            {
+                File.Copy(turnFile, backupTurn, true);
+                Log("已备份原始对话渲染文件: " + turnName);
+            }
+            int replyAttrIndex = turnText.IndexOf("\"data-native-chat-reply-actions\"", StringComparison.Ordinal);
+            int childrenIndex = replyAttrIndex >= 0 ? turnText.IndexOf("children:[", replyAttrIndex, StringComparison.Ordinal) : -1;
+            int childrenEnd = childrenIndex >= 0 ? turnText.IndexOf("]", childrenIndex, StringComparison.Ordinal) : -1;
+            int funcStart = replyAttrIndex >= 0 ? turnText.LastIndexOf("function ", replyAttrIndex, StringComparison.Ordinal) : -1;
+            if (replyAttrIndex < 0 || childrenIndex < 0 || childrenEnd < 0 || funcStart < 0 || childrenIndex - replyAttrIndex > 400)
+            {
+                Log("对话消息操作栏锚点已变化，需要更新补丁。");
+                SetStatus("补丁不适用当前 Orca 版本。");
+                return;
+            }
+            string funcHead = turnText.Substring(funcStart, replyAttrIndex - funcStart);
+            Match propsMatch = Regex.Match(funcHead, "\\{markdown:[^}]*?messageId:([A-Za-z0-9_$]+),timestamp:([A-Za-z0-9_$]+)");
+            string messageIdVar = propsMatch.Success ? propsMatch.Groups[1].Value : "r";
+            string timestampVar = propsMatch.Success ? propsMatch.Groups[2].Value : "i";
+            string childrenInner = turnText.Substring(childrenIndex + "children:[".Length, childrenEnd - childrenIndex - "children:[".Length);
+            string childrenPatched = "children:[" + childrenInner + ",$.jsx(TpTurnStats,{timestamp:" + timestampVar + ",messageId:" + messageIdVar + "})]";
+            string patchedTurn = turnText.Substring(0, childrenIndex) + childrenPatched + turnText.Substring(childrenEnd + 1);
+            int turnExportIndex = patchedTurn.LastIndexOf("export{", StringComparison.Ordinal);
+            if (turnExportIndex < 0)
+            {
+                Log("对话渲染文件导出锚点缺失，需要更新补丁。");
+                SetStatus("补丁不适用当前 Orca 版本。");
+                return;
+            }
+            patchedTurn = patchedTurn.Substring(0, turnExportIndex) + "\n" + turnStatsRendererSnippet + "\n" + patchedTurn.Substring(turnExportIndex);
+            Log("已适配对话统计锚点: timestamp=" + timestampVar + ", messageId=" + messageIdVar);
+            int patchedTurnSize = utf8NoBom.GetByteCount(patchedTurn);
+            File.WriteAllText(turnFile, patchedTurn, utf8NoBom);
+
             // Rewrite app.asar header: mark main/preload unpacked and update StatusBar/Settings entry sizes.
             string mainOld = "\"size\":" + mainSize + ",\"offset\":\"" + mainOffset + "\"";
             string preloadOld = "\"size\":" + preloadSize + ",\"offset\":\"" + preloadOffset + "\"";
@@ -602,6 +677,7 @@ namespace OrcaTokenPlanStatusBarSetup
             {
                 ReplaceAsarEntrySize(ref newHeaderStr, statusName, patchedStatusSize);
                 ReplaceAsarEntrySize(ref newHeaderStr, settingsName, patchedSettingsSize);
+                ReplaceAsarEntrySize(ref newHeaderStr, turnName, patchedTurnSize);
             }
             catch (Exception ex)
             {
@@ -644,8 +720,8 @@ namespace OrcaTokenPlanStatusBarSetup
             {
                 Log("未检测到 Orca 正在运行，下次启动 Orca 即可看到新状态栏。");
             }
-            Log("安装完成：左下角将显示 腾讯云 Logo + 已用/总量 + 渐变进度条 + 百分比。");
-            Log("悬停可查看可用额度、周期、到期时间与 Token 用量；点击可立即刷新，每 30 秒自动刷新。");
+            Log("安装完成：左下角显示腾讯云额度组件；每条回复操作栏显示本轮 Token 与耗时。");
+            Log("悬停或点击每条回复后的 Token 统计可查看 Token 构成、TPS、端到端耗时与模型/工具阶段耗时。");
             Log("凭据已与 pi 解耦：请在「设置 → AI 提供商账户 → 腾讯云」中填写 SecretId / SecretKey 并保存。");
             lastSuccess = true;
             SetStatus("安装完成：请重启 Orca 生效。");
@@ -733,6 +809,16 @@ namespace OrcaTokenPlanStatusBarSetup
                         {
                             File.Copy(backupSettings, target, true);
                             Log("已还原设置页文件: " + originalName);
+                        }
+                    }
+                    foreach (string backupTurn in Directory.GetFiles(backupDir, TurnStatsBackupPrefix + "*.js"))
+                    {
+                        string originalName = Path.GetFileName(backupTurn).Substring(TurnStatsBackupPrefix.Length);
+                        string target = Path.Combine(assetsDir, originalName);
+                        if (File.Exists(target) && File.ReadAllText(target, Encoding.UTF8).IndexOf(TurnStatsMarker, StringComparison.Ordinal) >= 0)
+                        {
+                            File.Copy(backupTurn, target, true);
+                            Log("已还原对话渲染文件: " + originalName);
                         }
                     }
                 }

@@ -42,6 +42,19 @@ function findStatusBarFile() {
   throw new Error('StatusBar asset not found')
 }
 
+function findTurnStatsFile() {
+  const candidates = readdirSync(assetsDir).filter((n) => /^structured-agent-session-delivery-notices-.*\.js$/.test(n))
+  const files = candidates.length > 0 ? candidates : readdirSync(assetsDir).filter((n) => n.endsWith('.js'))
+  for (const name of files) {
+    const full = join(assetsDir, name)
+    const text = readFileSync(full, 'utf8')
+    if (text.includes('data-native-chat-reply-actions') && text.includes('components.native-chat.scrollMessageToTop')) {
+      return { name, full, text }
+    }
+  }
+  throw new Error('Turn stats asset not found')
+}
+
 function findSettingsFile() {
   for (const name of readdirSync(assetsDir).filter((n) => n.endsWith('.js'))) {
     const full = join(assetsDir, name)
@@ -61,6 +74,9 @@ if (restore) {
   for (const name of readdirSync(backupDir).filter((n) => n.startsWith('settings-'))) {
     copyFileSync(join(backupDir, name), join(assetsDir, name.slice('settings-'.length)))
   }
+  for (const name of readdirSync(backupDir).filter((n) => n.startsWith('turnstats-'))) {
+    copyFileSync(join(backupDir, name), join(assetsDir, name.slice('turnstats-'.length)))
+  }
   console.log('restored')
   process.exit(0)
 }
@@ -70,6 +86,8 @@ const mainSnippet = readFileSync(join(patchDir, 'main-snippet.js'), 'utf8')
 const preloadSnippet = readFileSync(join(patchDir, 'preload-snippet.js'), 'utf8')
 const widgetSnippet = readFileSync(join(patchDir, 'renderer-snippet.js'), 'utf8')
 const settingsSnippet = readFileSync(join(patchDir, 'settings-snippet.js'), 'utf8')
+const turnStatsSnippet = readFileSync(join(patchDir, 'turnstats-snippet.js'), 'utf8')
+const turnStatsRendererSnippet = readFileSync(join(patchDir, 'turnstats-renderer-snippet.js'), 'utf8')
 
 // 1. Restore originals first when this installation was already patched.
 const hadMainPatch = existsSync(unpackedMain) && readFileSync(unpackedMain, 'utf8').includes('ORCA_TOKENPLAN_PATCH')
@@ -100,7 +118,7 @@ const originalPreload = readEntry(preloadEntry).toString('utf8')
 
 const mainAnchor = "module.exports = require('./main-runtime.js')"
 if (originalMain.split(mainAnchor).length !== 2) throw new Error('main anchor not unique')
-const patchedMain = originalMain.replace(mainAnchor, mainSnippet + '\n' + mainAnchor)
+const patchedMain = originalMain.replace(mainAnchor, mainSnippet + '\n' + turnStatsSnippet + '\n' + mainAnchor)
 
 const preloadAnchor = 'if(process.contextIsolated)try{e.contextBridge.exposeInMainWorld(`api`,'
 const apiObjMatch = /exposeInMainWorld\(`api`,([A-Za-z0-9_$]+)/.exec(originalPreload)
@@ -153,6 +171,35 @@ if (settings.text.includes('ORCA_TOKENPLAN_PATCH v2')) {
 }
 patchedSettings = settings.text.trimEnd() + '\n' + settingsSnippet + '\n'
 
+// 5. Prepare chat action-bar bundle (per-turn token/timing chip + popover).
+const turnStats = findTurnStatsFile()
+const backupTurn = join(backupDir, 'turnstats-' + turnStats.name)
+let turnText = turnStats.text
+if (turnText.includes('ORCA_TURNSTATS_PATCH_V1')) {
+  if (!existsSync(backupTurn)) throw new Error('Turn stats is already patched but backup is missing')
+  turnText = readFileSync(backupTurn, 'utf8')
+} else {
+  copyFileSync(turnStats.full, backupTurn)
+}
+const replyAttrIndex = turnText.indexOf('"data-native-chat-reply-actions"')
+const childrenIndex = replyAttrIndex >= 0 ? turnText.indexOf('children:[', replyAttrIndex) : -1
+const childrenEnd = childrenIndex >= 0 ? turnText.indexOf(']', childrenIndex) : -1
+const funcStart = replyAttrIndex >= 0 ? turnText.lastIndexOf('function ', replyAttrIndex) : -1
+if (replyAttrIndex < 0 || childrenIndex < 0 || childrenEnd < 0 || funcStart < 0 || childrenIndex - replyAttrIndex > 400) {
+  throw new Error('Chat reply actions anchor changed; update patch')
+}
+const funcHead = turnText.slice(funcStart, replyAttrIndex)
+const propsMatch = /\{markdown:[^}]*?messageId:([A-Za-z0-9_$]+),timestamp:([A-Za-z0-9_$]+)/.exec(funcHead)
+const messageIdVar = propsMatch ? propsMatch[1] : 'r'
+const timestampVar = propsMatch ? propsMatch[2] : 'i'
+const childrenInner = turnText.slice(childrenIndex + 'children:['.length, childrenEnd)
+const childrenPatched = 'children:[' + childrenInner + ',$.jsx(TpTurnStats,{timestamp:' + timestampVar + ',messageId:' + messageIdVar + '})]'
+let patchedTurn = turnText.slice(0, childrenIndex) + childrenPatched + turnText.slice(childrenEnd + 1)
+const turnExportIndex = patchedTurn.lastIndexOf('export{')
+if (turnExportIndex < 0) throw new Error('Turn stats export anchor not found')
+patchedTurn = patchedTurn.slice(0, turnExportIndex) + '\n' + turnStatsRendererSnippet + '\n' + patchedTurn.slice(turnExportIndex)
+console.log('patched chat bundle anchors', timestampVar, messageIdVar)
+
 let newHeaderStr = headerStr
 const mainOld = `"size":${mainEntry.size},"offset":"${mainEntry.offset}"`
 const preloadOld = `"size":${preloadEntry.size},"offset":"${preloadEntry.offset}"`
@@ -185,6 +232,22 @@ if (newHeaderStr.split(settingsOld).length !== 2) {
   )
 }
 
+const turnEntry = header.files.out.files.renderer.files.assets.files[turnStats.name]
+const turnOld = `"${turnStats.name}":{"size":${turnEntry.size},"unpacked":true}`
+if (newHeaderStr.split(turnOld).length !== 2) {
+  const turnPacked = `"${turnStats.name}":{"size":${turnEntry.size},"offset":"${turnEntry.offset}"}`
+  if (newHeaderStr.split(turnPacked).length !== 2) throw new Error('Turn stats header entry not unique')
+  newHeaderStr = newHeaderStr.replace(
+    turnPacked,
+    `"${turnStats.name}":{"size":${Buffer.byteLength(patchedTurn)},"unpacked":true}`
+  )
+} else {
+  newHeaderStr = newHeaderStr.replace(
+    turnOld,
+    `"${turnStats.name}":{"size":${Buffer.byteLength(patchedTurn)},"unpacked":true}`
+  )
+}
+
 let newHeaderBuf = Buffer.from(newHeaderStr, 'utf8')
 if (newHeaderBuf.length > headerJsonLen) {
   throw new Error(`new asar header is larger than original (${newHeaderBuf.length} > ${headerJsonLen})`)
@@ -200,3 +263,5 @@ writeFileSync(statusBar.full, patchedStatus, 'utf8')
 console.log(`patched renderer ${statusBar.name} (${statusBar.text.length} -> ${patchedStatus.length} bytes)`)
 writeFileSync(settings.full, patchedSettings, 'utf8')
 console.log(`patched settings ${settings.name} (${settings.text.length} -> ${patchedSettings.length} bytes)`)
+writeFileSync(turnStats.full, patchedTurn, 'utf8')
+console.log(`patched chat turnstats ${turnStats.name} (${turnText.length} -> ${patchedTurn.length} bytes)`)

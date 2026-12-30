@@ -1,5 +1,16 @@
 # 更新日志
 
+## v1.2.0 (2026-12-30)
+
+- **每轮对话 Token / 耗时统计**：在每条助手回复操作栏时间戳右侧显示本轮统计芯片（如 `4.84M Tokens · 131.0 Token/秒`），悬停或点击弹出 Cherry Studio 风格白色明细卡片。
+  - Token 使用：输入（含缓存）/ 文本输出 / 推理 堆叠条与数值。
+  - 输入构成：未缓存 / 缓存读取 / 缓存写入 堆叠条与数值。
+  - 性能：模型生成 TPS、端到端吞吐、端到端耗时、输出 / 推理 Token 数。
+  - 阶段耗时：模型 / 工具 / 审批 / 其他 占比条与耗时；模型调用 / 工具调用次数。
+- **数据来源**：主进程新增 `turnstats:get` IPC，读取 pi 会话转录 `~/.pi/agent/sessions/**/*.jsonl` 中每轮对话的 `usage` 与 `durationMs`（按用户消息到最终回复聚合）；preload 暴露 `window.api.turnStats({ timestamp, messageId })`，按 Orca 消息 id 中的 pi 时间戳精确匹配。
+- **渲染补丁**：在 `structured-agent-session-delivery-notices-*.js` 的 `NativeChatAgentControls` 操作栏末尾插入 `TpTurnStats` 组件，样式与弹窗独立注入，不依赖 Orca 打包的 Tooltip 变量。
+- **安装器**：自动备份 / 还原对话渲染 bundle；适配 Orca 1.4.327 压缩变量（timestamp=i, messageId=r）；版本号升至 1.2.0。
+
 ## v1.1.5 (2026-12-30)
 
 - **凭据加密存储**：`%LOCALAPPDATA%\OrcaTokenPlanUsage\credentials.json` 改用 Electron `safeStorage` 加密（Windows 下为 DPAPI，按当前 Windows 用户加密），文件中不再出现明文 SecretId / SecretKey。

@@ -9,3 +9,6 @@ __API_OBJ__.tokenplanCredentials = function (action, payload) {
     : 'tokenplan:credentials:get';
   return e.ipcRenderer.invoke(channel, payload)
 };
+__API_OBJ__.turnStats = function (timestamp) {
+  return e.ipcRenderer.invoke('turnstats:get', timestamp)
+};

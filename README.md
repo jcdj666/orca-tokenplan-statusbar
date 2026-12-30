@@ -1,4 +1,4 @@
-# Orca 左下角腾讯云 Token Plan 用量（原生 UI 补丁）v1.1.5
+# Orca 增强补丁：腾讯云 Token Plan 状态栏 + 每轮对话 Token/耗时统计 v1.2.0
 
 直接在 **Orca 窗口左下角状态栏** 渲染原生图形组件（修改 Orca 源码/渲染产物，**不是插件，
 也不是文字进度条**）：
@@ -16,9 +16,26 @@
 
 ![状态栏效果示例](docs/images/statusbar-example.png)
 
+### 每轮对话 Token / 时间统计（v1.2.0 新增）
+
+在每条助手回复操作栏的时间戳右侧显示本轮统计，例如 `4.84M Tokens · 131.0 Token/秒`；
+悬停或点击弹出 **Cherry Studio 风格** 的白色明细卡片：
+
+- **Token 使用**：输入（含缓存）/ 文本输出 / 推理 的堆叠条与数值
+- **输入构成**：未缓存 / 缓存读取 / 缓存写入 的堆叠条与数值
+- **模型生成 TPS**、**端到端吞吐**、**端到端耗时**、输出 / 推理 Token 数
+- **阶段耗时**：模型 / 工具 / 审批 / 其他 的占比条与耗时
+- **模型调用次数 / 工具调用次数**
+
+数据来源：Orca 主进程读取 pi 会话转录（`~/.pi/agent/sessions/**/*.jsonl`）中每轮对话的
+`usage`（input / output / cacheRead / cacheWrite / reasoning / totalTokens）与
+`durationMs`，按用户消息到最终回复聚合；渲染进程只通过 `turnstats:get` IPC
+获取聚合后的统计数值。时间统计包含端到端耗时、模型生成耗时（sum `durationMs`）、
+工具执行耗时（sum toolResult `durationMs`）与其余等待时间。
+
 ## 安装 / 更新 / 还原
 
-从 [Releases](../../releases) 下载最新的 `Orca-TokenPlan-UI-Setup-1.1.5.exe` 并双击运行：
+从 [Releases](../../releases) 下载最新的 `Orca-TokenPlan-UI-Setup-1.2.0.exe` 并双击运行：
 
 - **安装 / 更新**：自动定位 Orca 安装目录，备份原始文件，把状态栏 UI 组件与
   main/preload 桥接补丁写入 Orca 安装目录：
@@ -28,14 +45,15 @@
   - `resources/app.asar.unpacked/out/preload/index.js`（暴露 `window.api.tokenplanQuota`）
   - `resources/app.asar.unpacked/out/renderer/assets/StatusBar-*.js`（注入原生 UI 组件）
   - `resources/app.asar.unpacked/out/renderer/assets/Settings-*.js`（在「设置 → AI 提供商账户」最下方添加「腾讯云」子项，参考 DeepSeek API 卡片）
+  - `resources/app.asar.unpacked/out/renderer/assets/structured-agent-session-delivery-notices-*.js`（在 `NativeChatAgentControls` 操作栏时间戳后插入 `TpTurnStats` 组件并保存原始备份）
 - **安装完成后必须完全退出 Orca（包括托盘/所有窗口）并重新启动**，新状态栏才会生效。
-- **还原原版**：从备份恢复 `app.asar` 和 `StatusBar-*.js`，移除补丁文件；重启 Orca 后恢复原版。
+- **还原原版**：从备份恢复 `app.asar`、`StatusBar-*.js`、设置页与对话渲染文件，移除补丁文件；重启 Orca 后恢复原版。
 - 安装程序会把自己复制为
   `%LOCALAPPDATA%\OrcaTokenPlanUsage\OrcaTokenPlanUsage-Manager.exe`，之后可随时更新或还原。
 - 静默命令行：
-  - `Orca-TokenPlan-UI-Setup-1.1.5.exe --silent-install`
-  - `Orca-TokenPlan-UI-Setup-1.1.5.exe --silent-restore`
-  - `Orca-TokenPlan-UI-Setup-1.1.5.exe --silent-install --orca "D:\Program Files\Orca"`
+  - `Orca-TokenPlan-UI-Setup-1.2.0.exe --silent-install`
+  - `Orca-TokenPlan-UI-Setup-1.2.0.exe --silent-restore`
+  - `Orca-TokenPlan-UI-Setup-1.2.0.exe --silent-install --orca "D:\Program Files\Orca"`
   - 日志：`%LOCALAPPDATA%\OrcaTokenPlanUsage\core-install.log`
 
 > 安装程序未做代码签名，Windows SmartScreen 如提示未知发布者，选择“更多信息 → 仍要运行”。
@@ -66,9 +84,9 @@ SecretId / SecretKey 并点击「保存」即可。凭据由 Orca 主进程保�
 ## 解耦与 Orca 更新
 
 - 不安装任何 Orca 插件，不依赖插件系统；组件与凭据桥接都是 Orca 自身的源码级改动。
-- 安装前会备份原始 `app.asar`、`StatusBar-*.js` 与设置页 bundle 到
+- 安装前会备份原始 `app.asar`、`StatusBar-*.js`、设置页 bundle 与对话渲染 bundle 到
   `%LOCALAPPDATA%\OrcaTokenPlanUsage\backup`。
-- Orca 官方更新会覆盖 `app.asar`、`StatusBar-*.js` 与设置页 bundle，更新后重新运行本安装程序即可重新应用；
+- Orca 官方更新会覆盖 `app.asar`、`StatusBar-*.js`、设置页与对话渲染 bundle，更新后重新运行本安装程序即可重新应用；
   若新版本改动了入口或状态栏编译结构，安装程序会报告锚点变化，此时对照 `src/` 中的 Orca
   源码改动文件调整 `patched/*.js` 注入锚点后重建安装包即可（通常只需改动少量锚点字符串）。
 
@@ -85,8 +103,14 @@ src/
   preload/tokenplan-usage-bridge.ts     preload 暴露 window.api.tokenplanQuota / tokenplanCredentials
   renderer/src/components/settings/accounts/usage/
     TencentCloudAccountsSection.tsx     设置页「AI 提供商账户 → 腾讯云」子项（源码参考）
+  renderer/src/components/native-chat/messages/actions/
+    TurnStatsChip.tsx                   每轮对话 Token / 耗时统计芯片与弹窗（源码参考）
+  main/turn-stats/
+    turn-stats.ts                       读取 pi 会话转录并聚合每轮 usage / 耗时（源码参考）
 patched/                                安装器注入到已编译 Orca 的等价片段
   settings-snippet.js                    设置页「腾讯云」卡片注入片段
+  turnstats-snippet.js                   主进程 `turnstats:get` IPC 片段
+  turnstats-renderer-snippet.js          对话操作栏统计芯片与 Cherry Studio 风格弹窗片段
 installer/Installer.cs                  C# WinForms 安装/还原程序
 scripts/build.mjs                       一键重建安装包
 scripts/patch-orca-runtime.mjs          Node 版参考补丁脚本
