@@ -124,8 +124,8 @@ CHANGELOG.md                            更新日志
 ## 分支与发布约定
 
 - `dev`：日常开发分支，所有功能开发与小改动都提交到 `dev`。
-- `main`：仅存放正式发布版本（当前为单提交的 `v1.0.0`）；只有明确要求“发布到 main”时，才把 `dev` 的发布内容同步到 `main` 并创建对应 Release。
-- 早期开发版本记录（旧 v1.0.1 ~ v1.2.2）仅保留在 `dev` 的提交历史中，不再单独发布 Release。
+- `main`：仅存放正式发布版本（当前为 `v1.0.1`）；只有明确要求“发布到 main”时，才把 `dev` 的发布内容同步到 `main`、打 tag 并创建对应 Release。
+- 更早的开发版本记录（原 v1.0.1 ~ v1.2.2）仅保留在 `dev` 的提交历史中，不再单独发布 Release。
 
 ## 本地重新构建
 
@@ -135,4 +135,4 @@ node scripts/build.mjs
 
 产物输出到 `output/`（包含 `Orca-TokenPlan-UI-Setup-<version>.exe`、便携 zip 与 `SHA256SUMS.txt`）。
 
-> **版本约定：`dev` 分支上的小改动正常递增 `VERSION` 并更新 `CHANGELOG.md`；只有明确发布 `main` 时才构建安装包、打 tag 并创建 GitHub Release。**
+> **版本约定：`dev` 分支上的小改动递增 `VERSION` 并更新 `CHANGELOG.md`；只有明确发布 `main` 时才同步 `main`、打 tag 并创建 GitHub Release。**
