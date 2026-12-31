@@ -1,5 +1,14 @@
 # 更新日志
 
+## v1.0.1 (2026-12-31)
+
+适配 Orca 1.4.328 更新：
+
+- 状态栏锚点改为基于 `data-orca-status-bar` 动态定位其根元素子节点列表，不再依赖压缩变量名，适配 1.4.328 的 `children:[S,w,N,P,F,I]`。
+- 状态栏导出锚点改为正则匹配 `export{<alias> as StatusBar}`，适配 1.4.328 的 `export{dh as StatusBar,...}`。
+- 设置页、对话操作栏与 main/preload 锚点在 1.4.328 上验证通过。
+- 安装包更新为 `Orca-TokenPlan-UI-Setup-1.0.1.exe`。
+
 ## v1.0.0 (2026-12-30)
 
 首个正式版本：Orca 原生状态栏腾讯云 Token Plan 额度组件 + 每轮对话 Token / 耗时统计 + 模型厂家 Logo。
@@ -23,4 +32,4 @@
 - 安装程序复制自身为 `%LOCALAPPDATA%\OrcaTokenPlanUsage\OrcaTokenPlanUsage-Manager.exe`；支持 `--silent-install` / `--silent-restore` / `--orca <dir>`，日志位于 `%LOCALAPPDATA%\OrcaTokenPlanUsage\core-install.log`。
 - 安装完成后需完全退出并重新启动 Orca 生效。
 
-> 分支约定：`dev` 为日常开发分支，`main` 仅存放明确发布的版本；历史开发版本（v1.0.1 ~ v1.2.2）仅保留在 `dev` 分支历史中。
+> 分支约定：`dev` 为日常开发分支，`main` 仅存放明确发布的版本；更早的开发版本（原 v1.0.1 ~ v1.2.2）仅保留在 `dev` 分支历史中。

@@ -559,23 +559,30 @@ namespace OrcaTokenPlanStatusBarSetup
                 Log("已备份原始状态栏文件: " + backupStatus);
             }
 
-            string[] childrenCandidates = new string[] {
-                "children:[S,C,M,N,P,F]",   // Orca 1.4.326
-                "children:[x,C,M,P,F,I]"    // Orca 1.4.327
-            };
-            string childrenAnchor = null;
-            foreach (string candidate in childrenCandidates)
-            {
-                if (CountOccurrences(statusText, candidate) == 1)
-                {
-                    childrenAnchor = candidate;
-                    break;
-                }
-            }
-            int exportIndex = statusText.LastIndexOf("export{ah as StatusBar", StringComparison.Ordinal);
-            if (childrenAnchor == null || exportIndex < 0)
+            // Locate the status bar root element (data-orca-status-bar) and its direct children list,
+            // so the patch does not depend on minified variable names that change between Orca builds.
+            int statusBarAttrIndex = statusText.IndexOf("data-orca-status-bar", StringComparison.Ordinal);
+            int statusChildrenIndex = statusBarAttrIndex >= 0
+                ? statusText.IndexOf("children:[", statusBarAttrIndex, StringComparison.Ordinal)
+                : -1;
+            int statusChildrenEnd = statusChildrenIndex >= 0
+                ? statusText.IndexOf(']', statusChildrenIndex)
+                : -1;
+            if (statusBarAttrIndex < 0 || statusChildrenIndex < 0 || statusChildrenEnd < 0 ||
+                statusChildrenIndex - statusBarAttrIndex > 800)
             {
                 Log("状态栏渲染文件锚点已变化，需要更新补丁。");
+                SetStatus("补丁不适用当前 Orca 版本。");
+                return;
+            }
+            string childrenAnchor = statusText.Substring(statusChildrenIndex, statusChildrenEnd - statusChildrenIndex + 1);
+            int exportIndex = statusText.LastIndexOf("export{", StringComparison.Ordinal);
+            Match statusExportMatch = exportIndex >= 0
+                ? Regex.Match(statusText.Substring(exportIndex), "^export\\{[A-Za-z0-9_$]+ as StatusBar\\b")
+                : Match.Empty;
+            if (exportIndex < 0 || !statusExportMatch.Success)
+            {
+                Log("状态栏渲染文件导出锚点已变化，需要更新补丁。");
                 SetStatus("补丁不适用当前 Orca 版本。");
                 return;
             }

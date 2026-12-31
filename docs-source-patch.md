@@ -63,8 +63,9 @@
    标记为 `unpacked`。
 2. 定位 `resources/app.asar.unpacked/out/renderer/assets/StatusBar-*.js`，在导出前注入
    `renderer-snippet.js`（与 `TencentTokenPlanStatusSegment.tsx` 等价的编译版组件），并把
-   状态栏左侧子节点从 `children:[S,C,M,N,P,F]` 改为
-   `children:[$.jsx(TpQuotaWidget,{}),S,C,M,N,P,F]`，同时更新 `app.asar` 头部中的文件大小。
+   以 `data-orca-status-bar` 定位状态栏根元素，在其后最近的 `children:[...]` 列表最前面插入
+   `$.jsx(TpQuotaWidget,{})`，不依赖会被压缩混淆的变量名；导出锚点使用正则匹配
+   `export{<alias> as StatusBar}`，同时更新 `app.asar` 头部中的文件大小。
 3. 定位设置页 bundle（`assets/*.js` 中含 `DeepSeek API` 与 `Paste your DeepSeek API key` 的文件），
    在其末尾注入 `settings-snippet.js`：以 DeepSeek API 卡片 DOM 为模板，在其后追加等价的
    「腾讯云」卡片，绑定 `window.api.tokenplanCredentials`；并更新 `app.asar` 头部该文件大小与 unpacked 标记。
@@ -72,7 +73,7 @@
    `data-native-chat-reply-actions` 与 `components.native-chat.scrollMessageToTop`），在导出前注入
    `turnstats-renderer-snippet.js`，并把 reply-actions 子节点
    `children:[p,m,o,v,y]` 改为 `children:[p,m,o,v,y,$.jsx(TpTurnStats,{timestamp:<ts>,messageId:<id>})]`
-   （`<ts>` / `<id>` 由安装器按当前压缩变量动态解析，1.4.327 为 `i` / `r`）；同时更新
+   （`<ts>` / `<id>` 由安装器按当前压缩变量动态解析，1.4.327 为 `i` / `r`，1.4.328 为 `i` / `r`）；同时更新
    `app.asar` 头部该文件大小。主进程在注入 `main-snippet.js` 后追加 `turnstats-snippet.js`，
    preload 增加 `turnStats` 方法。
 5. 安装前备份原始 `app.asar`、`StatusBar-*.js`、设置页 bundle 与对话渲染 bundle（前缀

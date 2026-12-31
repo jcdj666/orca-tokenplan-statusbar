@@ -145,13 +145,26 @@ if (statusBar.text.includes('ORCA_TOKENPLAN_WIDGET_V1')) {
 } else {
   copyFileSync(statusBar.full, backupStatus)
 }
-const statusChildrenAnchor = [
-  'children:[S,C,M,N,P,F]',   // Orca 1.4.326
-  'children:[x,C,M,P,F,I]'    // Orca 1.4.327
-].find((candidate) => statusBar.text.split(candidate).length === 2)
-if (!statusChildrenAnchor) throw new Error('StatusBar children anchor not unique')
-const exportIndex = statusBar.text.lastIndexOf('export{ah as StatusBar')
-if (exportIndex < 0) throw new Error('StatusBar export anchor not found')
+// Locate the status bar root element (data-orca-status-bar) and its direct children list,
+// so the patch does not depend on minified variable names that change between Orca builds.
+const statusBarAttrIndex = statusBar.text.indexOf('data-orca-status-bar')
+const statusChildrenIndex =
+  statusBarAttrIndex >= 0 ? statusBar.text.indexOf('children:[', statusBarAttrIndex) : -1
+const statusChildrenEnd =
+  statusChildrenIndex >= 0 ? statusBar.text.indexOf(']', statusChildrenIndex) : -1
+if (
+  statusBarAttrIndex < 0 ||
+  statusChildrenIndex < 0 ||
+  statusChildrenEnd < 0 ||
+  statusChildrenIndex - statusBarAttrIndex > 800
+) {
+  throw new Error('StatusBar children anchor changed; update patch')
+}
+const statusChildrenAnchor = statusBar.text.slice(statusChildrenIndex, statusChildrenEnd + 1)
+const exportIndex = statusBar.text.lastIndexOf('export{')
+if (exportIndex < 0 || !/^export\{[A-Za-z0-9_$]+ as StatusBar\b/.test(statusBar.text.slice(exportIndex))) {
+  throw new Error('StatusBar export anchor not found')
+}
 patchedStatus =
   statusBar.text.slice(0, exportIndex) + '\n' + widgetSnippet + '\n' + statusBar.text.slice(exportIndex)
 patchedStatus = patchedStatus.replace(

@@ -1,4 +1,4 @@
-# Orca 增强补丁：腾讯云 Token Plan 状态栏 + 每轮对话 Token/耗时统计 v1.0.0
+# Orca 增强补丁：腾讯云 Token Plan 状态栏 + 每轮对话 Token/耗时统计 v1.0.1
 
 直接在 **Orca 窗口左下角状态栏** 渲染原生图形组件（修改 Orca 源码/渲染产物，**不是插件，
 也不是文字进度条**）：
@@ -36,7 +36,7 @@
 
 ## 安装 / 更新 / 还原
 
-从 [Releases](../../releases) 下载最新的 `Orca-TokenPlan-UI-Setup-1.0.0.exe` 并双击运行：
+从 [Releases](../../releases) 下载最新的 `Orca-TokenPlan-UI-Setup-1.0.1.exe` 并双击运行：
 
 - **安装 / 更新**：自动定位 Orca 安装目录，备份原始文件，把状态栏 UI 组件与
   main/preload 桥接补丁写入 Orca 安装目录：
@@ -52,13 +52,13 @@
 - 安装程序会把自己复制为
   `%LOCALAPPDATA%\OrcaTokenPlanUsage\OrcaTokenPlanUsage-Manager.exe`，之后可随时更新或还原。
 - 静默命令行：
-  - `Orca-TokenPlan-UI-Setup-1.0.0.exe --silent-install`
-  - `Orca-TokenPlan-UI-Setup-1.0.0.exe --silent-restore`
-  - `Orca-TokenPlan-UI-Setup-1.0.0.exe --silent-install --orca "D:\Program Files\Orca"`
+  - `Orca-TokenPlan-UI-Setup-1.0.1.exe --silent-install`
+  - `Orca-TokenPlan-UI-Setup-1.0.1.exe --silent-restore`
+  - `Orca-TokenPlan-UI-Setup-1.0.1.exe --silent-install --orca "D:\Program Files\Orca"`
   - 日志：`%LOCALAPPDATA%\OrcaTokenPlanUsage\core-install.log`
 
 > 安装程序未做代码签名，Windows SmartScreen 如提示未知发布者，选择“更多信息 → 仍要运行”。
-> 需要 Orca 桌面版 `>= 1.4.300`；已在 Orca 1.4.326 / 1.4.327 上验证。
+> 需要 Orca 桌面版 `>= 1.4.300`；已在 Orca 1.4.326 / 1.4.327 / 1.4.328 上验证。
 
 ## 凭据（已与 pi 解耦）
 
@@ -124,8 +124,8 @@ CHANGELOG.md                            更新日志
 ## 分支与发布约定
 
 - `dev`：日常开发分支，所有功能开发与小改动都提交到 `dev`。
-- `main`：仅存放正式发布版本（当前为单提交的 `v1.0.0`）；只有明确要求“发布到 main”时，才把 `dev` 的发布内容同步到 `main` 并创建对应 Release。
-- 历史开发版本记录（v1.0.1 ~ v1.2.2）仅保留在 `dev` 的提交历史中，不再单独发布 Release。
+- `main`：仅存放正式发布版本（当前为 `v1.0.1`）；只有明确要求“发布到 main”时，才把 `dev` 的发布内容同步到 `main`、打 tag 并创建对应 Release。
+- 更早的开发版本记录（原 v1.0.1 ~ v1.2.2）仅保留在 `dev` 的提交历史中，不再单独发布 Release。
 
 ## 本地重新构建
 
@@ -135,4 +135,4 @@ node scripts/build.mjs
 
 产物输出到 `output/`（包含 `Orca-TokenPlan-UI-Setup-<version>.exe`、便携 zip 与 `SHA256SUMS.txt`）。
 
-> **版本约定：`dev` 分支上的小改动正常递增 `VERSION` 并更新 `CHANGELOG.md`；只有明确发布 `main` 时才构建安装包、打 tag 并创建 GitHub Release。**
+> **版本约定：`dev` 分支上的小改动递增 `VERSION` 并更新 `CHANGELOG.md`；只有明确发布 `main` 时才同步 `main`、打 tag 并创建 GitHub Release。**
